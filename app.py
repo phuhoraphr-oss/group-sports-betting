@@ -172,9 +172,20 @@ def clean_price_tag(val):
 
 def clean_choice_display(choice_text):
   """ตัด tag ในวงเล็บเหลี่ยมออก และจัดดอกจันให้ไม่ซ้ำ"""
-  text = re.sub(r"^\[[^\]]+\]\s*", "", str(choice_text)).strip()
+  text = re.sub(r"^(?:\[[^\]]+\]\s*)+", "", str(choice_text)).strip()
   text = re.sub(r"(?:\s*\*\*)+", " **", text)
   return re.sub(r"\s+", " ", text).strip()
+
+
+def parse_stake_number(val):
+  text = str(val).replace(",", "").strip()
+  if not text:
+    return 0.0
+  try:
+    num = float(text)
+    return num if num >= 0 else 0.0
+  except ValueError:
+    return 0.0
 
 
 @st.dialog("เดิมพันสำเร็จ")
@@ -258,7 +269,7 @@ def get_worksheets_fresh():
   return users_ws, matches_ws, bets_ws
 
 
-@st.cache_data(ttl=20, show_spinner=False)
+@st.cache_data(ttl=5, show_spinner=False)
 def fetch_cached_users_and_bets(cache_buster=0):
   _ = cache_buster
   users_ws, _, bets_ws = get_worksheets_fresh()
@@ -284,7 +295,11 @@ def fetch_cached_users_and_bets(cache_buster=0):
     ).fillna(0.0)
 
   b_records = bets_ws.get_all_records()
-  df_b = pd.DataFrame(b_records) if b_records else pd.DataFrame(columns=BET_COLUMNS)
+  df_b = (
+      pd.DataFrame(b_records)
+      if b_records
+      else pd.DataFrame(columns=BET_COLUMNS)
+  )
   return df_u, df_b
 
 
@@ -319,7 +334,7 @@ def append_bets_rows_safe(rows_to_insert):
   try:
     _, _, bets_ws = get_worksheets_fresh()
     bets_ws.append_rows(rows_to_insert, value_input_option="USER_ENTERED")
-  except AttributeError:
+  except Exception:
     sh = get_spreadsheet(fresh=True)
     bets_ws = ensure_bets_worksheet(sh)
     bets_ws.append_rows(rows_to_insert, value_input_option="USER_ENTERED")
@@ -329,7 +344,7 @@ def update_user_base_credit_safe(row_idx_in_sheet, new_base_val):
   try:
     users_ws, _, _ = get_worksheets_fresh()
     users_ws.update_cell(row_idx_in_sheet, 4, int(new_base_val))
-  except AttributeError:
+  except Exception:
     sh = get_spreadsheet(fresh=True)
     users_ws = ensure_users_worksheet(sh)
     users_ws.update_cell(row_idx_in_sheet, 4, int(new_base_val))
@@ -350,7 +365,7 @@ def save_matches_everywhere(df_matches):
     _, matches_ws, _ = get_worksheets_fresh()
     matches_ws.clear()
     matches_ws.update("A1", rows_to_write, value_input_option="USER_ENTERED")
-  except AttributeError:
+  except Exception:
     sh = get_spreadsheet(fresh=True)
     matches_ws = sh.worksheet("matches")
     matches_ws.clear()
@@ -440,7 +455,7 @@ def parse_odds_float(odds_val):
 
 
 def extract_odds_from_choice(choice_text):
-  text = str(choice_text).strip()
+  text = clean_choice_display(choice_text)
   match = re.search(r"(\d+(?:\.\d+)?)", text)
   if match:
     val = float(match.group(1))
@@ -622,18 +637,18 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
   df["player_str"] = df["player_name"].astype(str).str.strip()
   df["match_id_str"] = df.get("match_id", "").astype(str).str.strip()
   df["choice_str"] = df.get("choice", "").astype(str).str.strip()
-  df["stake_num"] = pd.to_numeric(df.get("stake", 0), errors="coerce").fillna(
-      0.0
-  )
+  df["stake_num"] = df.get("stake", 0).apply(parse_stake_number)
 
-  df["slip_group"] = df.apply(
-      lambda r: (
-          f"{r['timestamp_str']}__{r['player_str']}"
-          if r["timestamp_str"]
-          else f"row_{r.name}__{r['player_str']}"
-      ),
-      axis=1,
-  )
+  def extract_slip_key(row):
+    c_str = row["choice_str"]
+    slip_m = re.search(r"\[SLIP_([^\]]+)\]", c_str)
+    if slip_m:
+      return f"{row['player_str']}__{slip_m.group(1)}"
+    if row["timestamp_str"]:
+      return f"{row['player_str']}__{row['timestamp_str']}"
+    return f"{row['player_str']}__row_{row.name}"
+
+  df["slip_group"] = df.apply(extract_slip_key, axis=1)
 
   summary_rows = []
   used_credits_by_player = {}
@@ -643,16 +658,13 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
     ts = grp["timestamp_str"].iloc[0]
     team_count = len(grp)
 
-    first_choice = grp["choice_str"].iloc[0]
-    combo_match = re.search(r"\[COMBO_(\d+)\]", first_choice)
-    if combo_match and team_count > 1:
-      unique_stakes = grp["stake_num"].round(2).nunique()
-      if unique_stakes == 1 and team_count == int(combo_match.group(1)):
-        slip_stake = float(grp["stake_num"].iloc[0])
-      else:
-        slip_stake = float(grp["stake_num"].sum())
+    stakes_list = [float(x) for x in grp["stake_num"].tolist()]
+    non_zero_stakes = [x for x in stakes_list if x > 0]
+
+    if non_zero_stakes:
+      slip_stake = float(non_zero_stakes[0])
     else:
-      slip_stake = float(grp["stake_num"].sum())
+      slip_stake = 0.0
 
     used_credits_by_player[player] = (
         used_credits_by_player.get(player, 0.0) + slip_stake
@@ -913,6 +925,7 @@ try:
       f" (`{current_user['username']}`)"
   )
   if top_m.button("อัปเดตข้อมูล", use_container_width=True):
+    st.cache_data.clear()
     st.session_state.data_cache_buster += 1
     st.rerun()
   if top_r.button("ออกจากระบบ", use_container_width=True):
@@ -934,6 +947,7 @@ try:
           df_matches, df_users, m_cnt, ev_total = sync_scores_and_users(
               df_matches, df_bets, df_users
           )
+          st.cache_data.clear()
           st.session_state.data_cache_buster += 1
           st.success(
               f"ดึงข้อมูลจาก API สำเร็จ ({ev_total} แมตช์) | จับคู่และอัปเดตสกอร์"
@@ -988,6 +1002,7 @@ try:
         if st.form_submit_button("บันทึกเครดิตสมาชิก"):
           row_idx_in_sheet = target_usernames.index(target_u) + 2
           update_user_base_credit_safe(row_idx_in_sheet, int(new_base_val))
+          st.cache_data.clear()
           st.session_state.data_cache_buster += 1
           st.success(f"อัปเดตเครดิตของ {target_u} เป็น {int(new_base_val):,}")
           st.rerun()
@@ -1065,7 +1080,9 @@ try:
           active_slot = picked_info.get("slot") if picked_info else None
 
           r_cols = st.columns([1.2, 2.1, 1.1, 2.1, 1.4, 1.4, 1.0])
-          time_label = f"#{match_num} {time_str}".strip() if match_num else time_str
+          time_label = (
+              f"#{match_num} {time_str}".strip() if match_num else time_str
+          )
           if is_closed:
             time_label = f"{time_label} (ปิดรับ)"
           r_cols[0].write(time_label)
@@ -1172,21 +1189,23 @@ try:
           use_container_width=True,
           disabled=remaining_credits <= 0,
       ):
-        now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        now_dt = datetime.now()
+        now_ts = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+        slip_uid = now_dt.strftime("%Y%m%d%H%M%S%f")
         combo_tag = (
             f"[COMBO_{len(selected_list)}] " if len(selected_list) > 1 else ""
         )
         rows_to_append = []
-        for idx_item, item in enumerate(selected_list):
-          row_stake = int(stake_input) if idx_item == 0 else 0
+        for item in selected_list:
           rows_to_append.append([
               now_ts,
               active_player_name,
               item["match_id"],
-              f"{combo_tag}{item['choice_display']}",
-              row_stake,
+              f"[SLIP_{slip_uid}] {combo_tag}{item['choice_display']}",
+              int(stake_input),
           ])
         append_bets_rows_safe(rows_to_append)
+        st.cache_data.clear()
         st.session_state.bet_receipt_popup = {
             "player_name": active_player_name,
             "bet_type": bet_mode,
