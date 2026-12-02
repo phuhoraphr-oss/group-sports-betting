@@ -1,2 +1,4 @@
-ในช่อง <b>Name your file...</b> ให้พิมพ์ <code>.gitignore</code> แล้วก๊อปข้อความนี้ไปวางในช่องเนื้อหาใหญ่:
-<pre><code>credentials.json
+credentials.json
+__pycache__/
+.env
+venv/
