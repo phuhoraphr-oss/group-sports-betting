@@ -125,6 +125,14 @@ USER_COLUMNS = [
     "settled_payout",
 ]
 
+BET_COLUMNS = [
+    "timestamp",
+    "player_name",
+    "match_id",
+    "choice",
+    "stake",
+]
+
 TEAM_ALIASES = {
     "เอฟเวอร์ตัน": ["everton"],
     "ลิเวอร์พูล": ["liverpool"],
@@ -190,17 +198,21 @@ def create_gspread_client():
       "https://www.googleapis.com/auth/spreadsheets",
       "https://www.googleapis.com/auth/drive",
   ]
-  try:
-    if "gcp_service_account" in st.secrets:
-      creds = Credentials.from_service_account_info(
-          dict(st.secrets["gcp_service_account"]), scopes=scopes
-      )
-      return gspread.authorize(creds)
-  except Exception:
-    pass
+  if "gcp_service_account" in st.secrets:
+    creds_info = dict(st.secrets["gcp_service_account"])
+    creds = Credentials.from_service_account_info(creds_info, scopes=scopes)
+    return gspread.authorize(creds)
 
-  creds = Credentials.from_service_account_file(CREDENTIALS_FILE, scopes=scopes)
-  return gspread.authorize(creds)
+  if Path(CREDENTIALS_FILE).exists():
+    creds = Credentials.from_service_account_file(
+        CREDENTIALS_FILE, scopes=scopes
+    )
+    return gspread.authorize(creds)
+
+  raise RuntimeError(
+      "ไม่พบข้อมูล [gcp_service_account] ใน Streamlit Secrets และไม่พบไฟล์"
+      " credentials.json"
+  )
 
 
 def get_spreadsheet(fresh=False):
@@ -229,11 +241,20 @@ def ensure_users_worksheet(sh):
   return ws
 
 
+def ensure_bets_worksheet(sh):
+  try:
+    ws = sh.worksheet("bets")
+  except gspread.WorksheetNotFound:
+    ws = sh.add_worksheet(title="bets", rows=500, cols=10)
+    ws.update("A1", [BET_COLUMNS], value_input_option="USER_ENTERED")
+  return ws
+
+
 def get_worksheets_fresh():
   sh = get_spreadsheet(fresh=False)
   users_ws = ensure_users_worksheet(sh)
   matches_ws = sh.worksheet("matches")
-  bets_ws = sh.worksheet("bets")
+  bets_ws = ensure_bets_worksheet(sh)
   return users_ws, matches_ws, bets_ws
 
 
@@ -262,7 +283,8 @@ def fetch_cached_users_and_bets(cache_buster=0):
         df_u["settled_payout"], errors="coerce"
     ).fillna(0.0)
 
-  df_b = pd.DataFrame(bets_ws.get_all_records())
+  b_records = bets_ws.get_all_records()
+  df_b = pd.DataFrame(b_records) if b_records else pd.DataFrame(columns=BET_COLUMNS)
   return df_u, df_b
 
 
@@ -299,7 +321,7 @@ def append_bets_rows_safe(rows_to_insert):
     bets_ws.append_rows(rows_to_insert, value_input_option="USER_ENTERED")
   except AttributeError:
     sh = get_spreadsheet(fresh=True)
-    bets_ws = sh.worksheet("bets")
+    bets_ws = ensure_bets_worksheet(sh)
     bets_ws.append_rows(rows_to_insert, value_input_option="USER_ENTERED")
 
 
@@ -319,7 +341,10 @@ def get_csv_mtime():
 
 def save_matches_everywhere(df_matches):
   clean_df = df_matches[MATCH_COLUMNS].fillna("")
-  clean_df.to_csv(MATCHES_CSV_FILE, index=False, encoding="utf-8-sig")
+  try:
+    clean_df.to_csv(MATCHES_CSV_FILE, index=False, encoding="utf-8-sig")
+  except OSError:
+    pass
   rows_to_write = [MATCH_COLUMNS] + clean_df.values.tolist()
   try:
     _, matches_ws, _ = get_worksheets_fresh()
@@ -895,6 +920,8 @@ try:
     st.session_state.selected_picks_by_match = {}
     st.rerun()
 
+  st.info(f"เครดิตคงเหลือของ {active_player_name}: **{remaining_credits:,}** เครดิต")
+
   if is_admin:
     with st.expander(
         "หลังบ้านผู้ดูแลระบบ: ดึงสกอร์อัตโนมัติจาก API + จัดการเครดิตและบิลทุกคน",
@@ -974,306 +1001,214 @@ try:
       else:
         render_slips_dataframe(df_all_slips)
 
-  if df_matches.empty:
-    st.info(
-        "ยังไม่มีข้อมูลรายการแข่งขัน เพิ่มคู่แข่งในไฟล์ matches.csv หรือแท็บ"
-        " matches ได้เลยครับ"
-    )
-  else:
-    grouped = (
-        df_matches.groupby("league", sort=False)
-        if "league" in df_matches.columns
-        else [("รายการทั่วไป", df_matches)]
-    )
+  board_col, slip_col = st.columns([7, 3])
 
-    for league_name, group_df in grouped:
-      league_title = (
-          str(league_name).strip() if str(league_name).strip() else "รายการทั่วไป"
-      )
-      st.markdown(
-          f'<div class="league-header">{league_title}</div>',
-          unsafe_allow_html=True,
-      )
-
-      h_cols = st.columns([1.4, 2.2, 1.1, 2.3, 1.6, 1.6, 1.0])
-      headers = [
-          "เวลา",
-          "เจ้าบ้าน",
-          "ราคาต่อ",
-          "ทีมเยือน",
-          "สูง",
-          "ต่ำ",
-          "ผลบอล",
-      ]
-      for col, text in zip(h_cols, headers):
-        col.markdown(
-            f'<div class="board-col-head">{text}</div>', unsafe_allow_html=True
-        )
-
-      for row_idx, row in group_df.iterrows():
-        match_id = str(row.get("match_id", f"row_{row_idx}")).strip()
-        match_num = clean_match_number(match_id)
-        match_row_key = f"{match_id}_{row_idx}"
-        time_str = str(row.get("time", "")).strip()
-        home_team = clean_choice_display(row.get("home_team", ""))
-        away_team = clean_choice_display(row.get("away_team", ""))
-        handicap = clean_price_tag(row.get("handicap", ""))
-        total_line = clean_price_tag(row.get("total_line", ""))
-        result_str = str(row.get("result", "")).strip()
-
-        home_odds = row.get("home_odds", "")
-        away_odds = row.get("away_odds", "")
-        over_odds = row.get("over_odds", "")
-        under_odds = row.get("under_odds", "")
-
-        home_code = str(row.get("home_code", "")).strip()
-        away_code = str(row.get("away_code", "")).strip()
-        over_code = str(row.get("over_code", "")).strip()
-        under_code = str(row.get("under_code", "")).strip()
-
-        deadline_dt = parse_deadline(time_str)
-        is_closed = deadline_dt is not None and datetime.now() >= deadline_dt
-
-        picked_in_row = st.session_state.selected_picks_by_match.get(
-            match_row_key
-        )
-        picked_slot = picked_in_row.get("slot") if picked_in_row else None
-
-        r_cols = st.columns([1.4, 2.2, 1.1, 2.3, 1.6, 1.6, 1.0])
-
-        time_display = f"{time_str} (ปิดรับ)" if is_closed else time_str
-        r_cols[0].caption(time_display)
-
-        home_picked = picked_slot == "home"
-        home_circle = "◉" if home_picked else "○"
-        home_btn_text = format_middle_circle(home_odds, home_circle, home_team)
-        home_bet_label = format_bet_label(home_odds, home_team)
-        render_pick_cell(
-            r_cols[1],
-            home_picked,
-            home_btn_text,
-            key=f"btn_{match_row_key}_home",
-            is_disabled=is_closed or not home_team,
-            on_click_fn=lambda mid=match_id, mnum=match_num, mtitle=f"{home_team} พบ {away_team}", lbl=home_bet_label, cde=home_code, odd=parse_odds_float(
-                home_odds
-            ), rkey=match_row_key: toggle_match_pick(
-                rkey,
-                "home",
-                {
-                    "match_id": mid,
-                    "match_num": mnum,
-                    "match_title": mtitle,
-                    "label": lbl,
-                    "code": cde,
-                    "odds": odd,
-                },
-            ),
-        )
-
-        r_cols[2].caption(handicap if handicap else "-")
-
-        away_picked = picked_slot == "away"
-        away_circle = "◉" if away_picked else "○"
-        away_btn_text = format_middle_circle(away_odds, away_circle, away_team)
-        away_bet_label = format_bet_label(away_odds, away_team)
-        render_pick_cell(
-            r_cols[3],
-            away_picked,
-            away_btn_text,
-            key=f"btn_{match_row_key}_away",
-            is_disabled=is_closed or not away_team,
-            on_click_fn=lambda mid=match_id, mnum=match_num, mtitle=f"{home_team} พบ {away_team}", lbl=away_bet_label, cde=away_code, odd=parse_odds_float(
-                away_odds
-            ), rkey=match_row_key: toggle_match_pick(
-                rkey,
-                "away",
-                {
-                    "match_id": mid,
-                    "match_num": mnum,
-                    "match_title": mtitle,
-                    "label": lbl,
-                    "code": cde,
-                    "odds": odd,
-                },
-            ),
-        )
-
-        over_body = f"สูง {total_line}".strip() if total_line else "สูง"
-        over_picked = picked_slot == "over"
-        over_circle = "◉" if over_picked else "○"
-        over_btn_text = format_middle_circle(over_odds, over_circle, over_body)
-        over_bet_label = format_bet_label(over_odds, over_body)
-        render_pick_cell(
-            r_cols[4],
-            over_picked,
-            over_btn_text,
-            key=f"btn_{match_row_key}_over",
-            is_disabled=is_closed or not (total_line or over_code or over_odds),
-            on_click_fn=lambda mid=match_id, mnum=match_num, mtitle=f"{home_team} พบ {away_team}", lbl=over_bet_label, cde=over_code, odd=parse_odds_float(
-                over_odds
-            ), rkey=match_row_key: toggle_match_pick(
-                rkey,
-                "over",
-                {
-                    "match_id": mid,
-                    "match_num": mnum,
-                    "match_title": mtitle,
-                    "label": lbl,
-                    "code": cde,
-                    "odds": odd,
-                },
-            ),
-        )
-
-        under_body = f"ต่ำ {total_line}".strip() if total_line else "ต่ำ"
-        under_picked = picked_slot == "under"
-        under_circle = "◉" if under_picked else "○"
-        under_btn_text = format_middle_circle(
-            under_odds, under_circle, under_body
-        )
-        under_bet_label = format_bet_label(under_odds, under_body)
-        render_pick_cell(
-            r_cols[5],
-            under_picked,
-            under_btn_text,
-            key=f"btn_{match_row_key}_under",
-            is_disabled=is_closed
-            or not (total_line or under_code or under_odds),
-            on_click_fn=lambda mid=match_id, mnum=match_num, mtitle=f"{home_team} พบ {away_team}", lbl=under_bet_label, cde=under_code, odd=parse_odds_float(
-                under_odds
-            ), rkey=match_row_key: toggle_match_pick(
-                rkey,
-                "under",
-                {
-                    "match_id": mid,
-                    "match_num": mnum,
-                    "match_title": mtitle,
-                    "label": lbl,
-                    "code": cde,
-                    "odds": odd,
-                },
-            ),
-        )
-
-        r_cols[6].caption(result_str if result_str else "-")
-
-  st.divider()
-  st.markdown("##### ยืนยันการแทงและเครดิตของฉัน")
-
-  m1, m2, m3 = st.columns(3)
-  m1.metric("เครดิตตั้งต้นของฉัน", f"{int(round(base_credits_current)):,} เครดิต")
-  m2.metric("เครดิตที่ใช้ไปแล้ว", f"{int(round(used_by_me)):,} เครดิต")
-  m3.metric("เครดิตคงเหลือ", f"{remaining_credits:,} เครดิต")
-
-  selected_items = list(st.session_state.selected_picks_by_match.values())
-  if not selected_items:
-    st.info(
-        "กดเลือกจุด `○` ในคู่ที่ต้องการ (1 คู่เลือกได้ 1 ฝั่ง: เลือก 1 คู่ ="
-        " แทงเดี่ยว, เลือกหลายคู่ = แทงชุด) แล้วกรอกเครดิตด้านล่างครับ"
-    )
-  else:
-    bet_type_text = (
-        "แทงเดี่ยว (1 คู่)"
-        if len(selected_items) == 1
-        else f"แทงชุด ({len(selected_items)} คู่)"
-    )
-    st.success(f"เลือกไว้ {len(selected_items)} คู่ — **{bet_type_text}**:")
-
-    combined_odds = 1.0
-    receipt_lines = []
-    for item in selected_items:
-      num_display = item.get("match_num") or clean_match_number(
-          item["match_id"]
-      )
-      item_odds = float(item.get("odds", 1.0))
-      combined_odds *= item_odds
-      line_str = f"{num_display} ({item['match_title']}): {item['label']}"
-      receipt_lines.append(line_str)
-      st.write(
-          f"- **{num_display}** ({item['match_title']}): **{item['label']}**"
-      )
-
-    stake_amount = st.number_input(
-        "จำนวนเครดิตที่ลง",
-        min_value=1,
-        max_value=max(1, remaining_credits),
-        key="stake_credit_value",
-        step=1,
-        disabled=remaining_credits <= 0,
-    )
-
-    estimated_return = float(stake_amount) * combined_odds
-    half_win_est = float(stake_amount) * (1.0 + 0.5 * (combined_odds - 1.0))
-    half_loss_est = float(stake_amount) * 0.5
-
-    if len(selected_items) == 1:
-      st.caption(
-          f"ลง **{int(stake_amount):,}** เครดิต | ตัวคูณ **{combined_odds:.2f}** "
-          f"-> ได้เต็ม: **{estimated_return:,.2f}** | ได้ครึ่ง:"
-          f" **{half_win_est:,.2f}** | เสียครึ่ง: **{half_loss_est:,.2f}**"
+  with board_col:
+    if df_matches.empty:
+      st.info(
+          "ยังไม่มีข้อมูลรายการแข่งขัน เพิ่มคู่แข่งในไฟล์ matches.csv หรือแท็บ"
+          " matches ได้เลยครับ"
       )
     else:
-      st.caption(
-          f"ลงชุด **{int(stake_amount):,}** เครดิต ({len(selected_items)} คู่) "
-          f"| ตัวคูณรวม **{combined_odds:.2f}** -> หากเข้าหมด:"
-          f" **{estimated_return:,.2f}** (ตัวอย่างหากได้ครึ่งตัวคูณ:"
-          f" **{half_win_est:,.2f}** | หากเสียครึ่งตัวคูณ:"
-          f" **{half_loss_est:,.2f}**)"
+      grouped = (
+          df_matches.groupby("league", sort=False)
+          if "league" in df_matches.columns
+          else [("รายการทั่วไป", df_matches)]
       )
 
-    col_s1, col_s2 = st.columns([1, 4])
-    submitted = col_s1.button(
-        "ยืนยันการแทง", type="primary", disabled=remaining_credits <= 0
-    )
-    cleared = col_s2.button("ล้างตัวเลือกทั้งหมด")
-
-    if cleared:
-      st.session_state.selected_picks_by_match = {}
-      st.rerun()
-
-    if submitted:
-      if int(stake_amount) > remaining_credits:
-        st.error(
-            f"เครดิตคงเหลือไม่พอครับ (ลง {int(stake_amount):,} แต่เหลือ"
-            f" {remaining_credits:,})"
+      for league_name, group_df in grouped:
+        league_title = (
+            str(league_name).strip() if str(league_name).strip() else "รายการทั่วไป"
         )
-      else:
-        timestamp_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        bet_mode_label = (
-            "SINGLE"
-            if len(selected_items) == 1
-            else f"COMBO_{len(selected_items)}"
+        st.markdown(
+            f'<div class="league-header">{league_title}</div>',
+            unsafe_allow_html=True,
         )
-        rows_to_insert = [
-            [
-                timestamp_str,
-                active_player_name,
-                item["match_id"],
-                f"[{bet_mode_label}] {item['label']}",
-                item["code"],
-                int(stake_amount),
-            ]
-            for item in selected_items
+
+        h_cols = st.columns([1.2, 2.1, 1.1, 2.1, 1.4, 1.4, 1.0])
+        headers = [
+            "เวลา",
+            "เจ้าบ้าน",
+            "ราคาต่อ",
+            "ทีมเยือน",
+            "สูง",
+            "ต่ำ",
+            "ผลบอล",
         ]
-        append_bets_rows_safe(rows_to_insert)
-        st.session_state.selected_picks_by_match = {}
-        st.session_state.data_cache_buster += 1
+        for col, text in zip(h_cols, headers):
+          col.markdown(
+              f'<div class="board-col-head">{text}</div>', unsafe_allow_html=True
+          )
+
+        for row_idx, row in group_df.iterrows():
+          match_id = str(row.get("match_id", f"row_{row_idx}")).strip()
+          match_num = clean_match_number(match_id)
+          match_row_key = f"{match_id}_{row_idx}"
+
+          time_str = str(row.get("time", "")).strip()
+          deadline_dt = parse_deadline(time_str)
+          is_closed = bool(deadline_dt and datetime.now() >= deadline_dt)
+
+          home_team = str(row.get("home_team", "")).strip()
+          away_team = str(row.get("away_team", "")).strip()
+          home_odds = clean_price_tag(row.get("home_odds", ""))
+          handicap = clean_price_tag(row.get("handicap", ""))
+          away_odds = clean_price_tag(row.get("away_odds", ""))
+          over_odds = clean_price_tag(row.get("over_odds", ""))
+          total_line = clean_price_tag(row.get("total_line", ""))
+          under_odds = clean_price_tag(row.get("under_odds", ""))
+          result_str = str(row.get("result", "")).strip() or "-"
+
+          picked_info = st.session_state.selected_picks_by_match.get(
+              match_row_key
+          )
+          active_slot = picked_info.get("slot") if picked_info else None
+
+          r_cols = st.columns([1.2, 2.1, 1.1, 2.1, 1.4, 1.4, 1.0])
+          time_label = f"#{match_num} {time_str}".strip() if match_num else time_str
+          if is_closed:
+            time_label = f"{time_label} (ปิดรับ)"
+          r_cols[0].write(time_label)
+
+          h_label = format_bet_label(home_odds, home_team)
+          render_pick_cell(
+              r_cols[1],
+              active_slot == "home",
+              h_label,
+              f"btn_h_{match_row_key}",
+              is_closed,
+              lambda k=match_row_key, mid=match_id, lbl=h_label: toggle_match_pick(
+                  k,
+                  "home",
+                  {"match_id": mid, "choice_display": lbl},
+              ),
+          )
+
+          r_cols[2].write(format_middle_circle(handicap, "ต่อ", ""))
+
+          a_label = format_bet_label(away_odds, away_team)
+          render_pick_cell(
+              r_cols[3],
+              active_slot == "away",
+              a_label,
+              f"btn_a_{match_row_key}",
+              is_closed,
+              lambda k=match_row_key, mid=match_id, lbl=a_label: toggle_match_pick(
+                  k,
+                  "away",
+                  {"match_id": mid, "choice_display": lbl},
+              ),
+          )
+
+          o_body = f"สูง {total_line}".strip()
+          o_label = format_bet_label(over_odds, o_body)
+          render_pick_cell(
+              r_cols[4],
+              active_slot == "over",
+              o_label,
+              f"btn_o_{match_row_key}",
+              is_closed,
+              lambda k=match_row_key, mid=match_id, lbl=o_label: toggle_match_pick(
+                  k,
+                  "over",
+                  {"match_id": mid, "choice_display": lbl},
+              ),
+          )
+
+          u_body = f"ต่ำ {total_line}".strip()
+          u_label = format_bet_label(under_odds, u_body)
+          render_pick_cell(
+              r_cols[5],
+              active_slot == "under",
+              u_label,
+              f"btn_u_{match_row_key}",
+              is_closed,
+              lambda k=match_row_key, mid=match_id, lbl=u_label: toggle_match_pick(
+                  k,
+                  "under",
+                  {"match_id": mid, "choice_display": lbl},
+              ),
+          )
+
+          r_cols[6].write(result_str)
+
+  with slip_col:
+    st.markdown("#### บิลเดิมพันของฉัน")
+    selected_list = list(st.session_state.selected_picks_by_match.values())
+    if not selected_list:
+      st.caption("คลิกเลือกทีม หรือ สูง/ต่ำ บนตารางด้านซ้ายเพื่อจัดบิล")
+    else:
+      mult_total = 1.0
+      for item in selected_list:
+        st.write(f"- {item['choice_display']}")
+        mult_total *= extract_odds_from_choice(item["choice_display"])
+
+      bet_mode = (
+          "เดี่ยว 1 คู่"
+          if len(selected_list) == 1
+          else f"ชุด {len(selected_list)} คู่"
+      )
+      max_stake = max(1, remaining_credits)
+      default_stake = min(st.session_state.stake_credit_value, max_stake)
+
+      stake_input = st.number_input(
+          "จำนวนเครดิตที่ต้องการแทง",
+          min_value=1,
+          max_value=max_stake,
+          value=default_stake,
+          step=10,
+      )
+      st.session_state.stake_credit_value = int(stake_input)
+      est_return = float(stake_input) * mult_total
+
+      st.write(f"**รูปแบบ:** {bet_mode}")
+      st.write(f"**ตัวคูณรวม:** {mult_total:.2f}")
+      st.write(f"**ยอดรับคาดการณ์:** {est_return:,.2f}")
+
+      c_sub, c_clr = st.columns([2, 1])
+      if c_sub.button(
+          "ยืนยันการแทง",
+          type="primary",
+          use_container_width=True,
+          disabled=remaining_credits <= 0,
+      ):
+        now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        combo_tag = (
+            f"[COMBO_{len(selected_list)}] " if len(selected_list) > 1 else ""
+        )
+        rows_to_append = []
+        for idx_item, item in enumerate(selected_list):
+          row_stake = int(stake_input) if idx_item == 0 else 0
+          rows_to_append.append([
+              now_ts,
+              active_player_name,
+              item["match_id"],
+              f"{combo_tag}{item['choice_display']}",
+              row_stake,
+          ])
+        append_bets_rows_safe(rows_to_append)
         st.session_state.bet_receipt_popup = {
             "player_name": active_player_name,
-            "bet_type": bet_type_text,
-            "stake": int(stake_amount),
-            "estimated_return": estimated_return,
-            "items": receipt_lines,
+            "bet_type": bet_mode,
+            "stake": int(stake_input),
+            "estimated_return": est_return,
+            "items": [x["choice_display"] for x in selected_list],
         }
+        st.session_state.selected_picks_by_match = {}
+        st.session_state.data_cache_buster += 1
         st.rerun()
 
-  st.divider()
-  st.markdown(f"##### รายการที่ฉันแทงไปแล้ว ({active_player_name})")
+      if c_clr.button("ล้างบิล", use_container_width=True):
+        st.session_state.selected_picks_by_match = {}
+        st.rerun()
+
+  st.markdown("---")
+  st.markdown("#### ประวัติบิลของฉัน")
   df_my_slips, _ = build_grouped_bet_history(
       df_bets, df_matches, filter_player=active_player_name
   )
   if df_my_slips.empty:
-    st.info("คุณยังไม่มีรายการที่แทงไปครับ")
+    st.info("คุณยังไม่เคยส่งบิลเดิมพันครับ")
   else:
     render_slips_dataframe(df_my_slips)
 
