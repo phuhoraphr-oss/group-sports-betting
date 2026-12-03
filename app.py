@@ -135,6 +135,17 @@ st.markdown(
             font-size: 0.88rem;
         }
 
+        .bonus-log-box {
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-left: 4px solid #16a34a;
+            border-radius: 10px;
+            padding: 0.6rem 0.8rem;
+            margin-top: 0.5rem;
+            margin-bottom: 0.65rem;
+            font-size: 0.88rem;
+        }
+
         .brand-header {
             display: flex;
             flex-direction: column;
@@ -440,6 +451,18 @@ BET_COLUMNS = [
     "stake",
     "match_title",
     "settled_result",
+]
+
+CREDIT_LOG_COLUMNS = [
+    "timestamp",
+    "target_username",
+    "target_display_name",
+    "action_type",
+    "amount",
+    "old_base_credits",
+    "new_base_credits",
+    "admin_name",
+    "note",
 ]
 
 TEAM_ALIASES = {
@@ -957,19 +980,31 @@ def get_cached_spreadsheet():
         )
     )
 
-  return sh, users_ws, matches_ws, bets_ws
+  try:
+    credit_logs_ws = call_with_retry(lambda: sh.worksheet("credit_logs"))
+  except gspread.WorksheetNotFound:
+    credit_logs_ws = call_with_retry(
+        lambda: sh.add_worksheet(title="credit_logs", rows=1000, cols=10)
+    )
+    call_with_retry(
+        lambda: credit_logs_ws.update(
+            "A1", [CREDIT_LOG_COLUMNS], value_input_option="USER_ENTERED"
+        )
+    )
+
+  return sh, users_ws, matches_ws, bets_ws, credit_logs_ws
 
 
 def get_worksheets_cached():
-  _, users_ws, matches_ws, bets_ws = get_cached_spreadsheet()
-  return users_ws, matches_ws, bets_ws
+  _, users_ws, matches_ws, bets_ws, credit_logs_ws = get_cached_spreadsheet()
+  return users_ws, matches_ws, bets_ws, credit_logs_ws
 
 
 @st.cache_data(ttl=60, show_spinner=False)
 def fetch_all_sheet_data(cache_buster=0, csv_mtime=0.0):
   _ = cache_buster, csv_mtime
   with _SHEET_IO_LOCK:
-    users_ws, matches_ws, bets_ws = get_worksheets_cached()
+    users_ws, matches_ws, bets_ws, credit_logs_ws = get_worksheets_cached()
 
     u_records = call_with_retry(users_ws.get_all_records)
     if not u_records:
@@ -1010,6 +1045,19 @@ def fetch_all_sheet_data(cache_buster=0, csv_mtime=0.0):
       if col not in df_b.columns:
         df_b[col] = ""
 
+    try:
+      l_records = call_with_retry(credit_logs_ws.get_all_records)
+    except Exception:
+      l_records = []
+    df_l = (
+        pd.DataFrame(l_records)
+        if l_records
+        else pd.DataFrame(columns=CREDIT_LOG_COLUMNS)
+    )
+    for col in CREDIT_LOG_COLUMNS:
+      if col not in df_l.columns:
+        df_l[col] = ""
+
     m_records = call_with_retry(matches_ws.get_all_records)
     if m_records:
       df_m = pd.DataFrame(m_records)
@@ -1036,12 +1084,12 @@ def fetch_all_sheet_data(cache_buster=0, csv_mtime=0.0):
     else:
       df_m = pd.DataFrame(columns=MATCH_COLUMNS)
 
-  return df_u, df_b, df_m
+  return df_u, df_b, df_m, df_l
 
 
 def append_bets_rows_safe(rows_to_insert):
   with _SHEET_IO_LOCK:
-    _, _, bets_ws = get_worksheets_cached()
+    _, _, bets_ws, _ = get_worksheets_cached()
     call_with_retry(
         lambda: bets_ws.append_rows(
             rows_to_insert, value_input_option="USER_ENTERED"
@@ -1049,12 +1097,99 @@ def append_bets_rows_safe(rows_to_insert):
     )
 
 
-def update_user_base_credit_safe(row_idx_in_sheet, new_base_val):
+def update_user_credit_with_log_safe(
+    row_idx_in_sheet,
+    target_username,
+    target_display_name,
+    action_type,
+    amount_val,
+    old_base_val,
+    new_base_val,
+    admin_name,
+    note_text="",
+):
+  now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+  log_row = [
+      now_str,
+      str(target_username).strip(),
+      str(target_display_name).strip(),
+      str(action_type).strip(),
+      int(round(amount_val)),
+      int(round(old_base_val)),
+      int(round(new_base_val)),
+      str(admin_name).strip(),
+      str(note_text).strip(),
+  ]
   with _SHEET_IO_LOCK:
-    users_ws, _, _ = get_worksheets_cached()
+    users_ws, _, _, credit_logs_ws = get_worksheets_cached()
     call_with_retry(
-        lambda: users_ws.update_cell(row_idx_in_sheet, 4, int(new_base_val))
+        lambda: users_ws.update_cell(row_idx_in_sheet, 4, int(round(new_base_val)))
     )
+    call_with_retry(
+        lambda: credit_logs_ws.append_rows(
+            [log_row], value_input_option="USER_ENTERED"
+        )
+    )
+
+
+def build_credit_log_display_df(df_logs, filter_username=None, filter_display_name=None, after_dt=None):
+  if df_logs is None or df_logs.empty:
+    return pd.DataFrame(), 0.0
+
+  df = df_logs.copy()
+  for col in CREDIT_LOG_COLUMNS:
+    if col not in df.columns:
+      df[col] = ""
+
+  df["ts_str"] = df["timestamp"].astype(str).str.strip()
+  df["u_str"] = df["target_username"].astype(str).str.strip()
+  df["d_str"] = df["target_display_name"].astype(str).str.strip()
+  df["act_str"] = df["action_type"].astype(str).str.strip()
+  df["amt_num"] = pd.to_numeric(df["amount"], errors="coerce").fillna(0.0)
+  df["old_num"] = pd.to_numeric(df["old_base_credits"], errors="coerce").fillna(0.0)
+  df["new_num"] = pd.to_numeric(df["new_base_credits"], errors="coerce").fillna(0.0)
+  df["adm_str"] = df["admin_name"].astype(str).str.strip()
+  df["note_str"] = df["note"].astype(str).str.strip()
+
+  rows = []
+  added_sum = 0.0
+
+  for _, r in df.iterrows():
+    if filter_username or filter_display_name:
+      u_match = filter_username and (norm_key(r["u_str"]) == norm_key(filter_username))
+      d_match = filter_display_name and (norm_key(r["d_str"]) == norm_key(filter_display_name))
+      if not (u_match or d_match):
+        continue
+
+    r_dt = parse_timestamp_dt(r["ts_str"])
+    in_cycle = True
+    if after_dt is not None and r_dt is not None and r_dt < after_dt:
+      in_cycle = False
+
+    amt_val = float(r["amt_num"])
+    is_add = ("บวก" in r["act_str"]) or ("เติม" in r["act_str"])
+    if in_cycle and is_add:
+      added_sum += amt_val
+
+    amt_disp = (
+        f"+{int(round(amt_val)):,}" if is_add else f"{int(round(amt_val)):,}"
+    )
+    rows.append({
+        "เวลา": r["ts_str"],
+        "username": r["u_str"],
+        "ชื่อสมาชิก": r["d_str"],
+        "ประเภทการทำรายการ": r["act_str"],
+        "ยอดบวกเพิ่ม / กำหนด": amt_disp,
+        "เครดิตตั้งต้นเดิม": f"{int(round(r['old_num'])):,}",
+        "เครดิตตั้งต้นใหม่": f"{int(round(r['new_num'])):,}",
+        "ผู้ทำรายการ": r["adm_str"],
+        "หมายเหตุ": r["note_str"] or "-",
+        "_in_cycle": in_cycle,
+        "_is_add": is_add,
+        "_amt_num": amt_val,
+    })
+
+  return pd.DataFrame(rows), round(added_sum, 2)
 
 
 def get_csv_mtime():
@@ -1069,7 +1204,7 @@ def save_matches_everywhere(df_matches):
     pass
   rows_to_write = [MATCH_COLUMNS] + clean_df.values.tolist()
   with _SHEET_IO_LOCK:
-    _, matches_ws, _ = get_worksheets_cached()
+    _, matches_ws, _, _ = get_worksheets_cached()
     call_with_retry(matches_ws.clear)
     call_with_retry(
         lambda: matches_ws.update(
@@ -1146,7 +1281,7 @@ def settle_selected_users_keep_history(
 
   if rows_to_update:
     with _SHEET_IO_LOCK:
-      users_ws, _, _ = get_worksheets_cached()
+      users_ws, _, _, _ = get_worksheets_cached()
       call_with_retry(
           lambda: users_ws.update(
               f"A2:H{len(rows_to_update) + 1}",
@@ -1731,7 +1866,7 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
         [BET_COLUMNS] + updated_bets[BET_COLUMNS].fillna("").values.tolist()
     )
     with _SHEET_IO_LOCK:
-      _, _, bets_ws = get_worksheets_cached()
+      _, _, bets_ws, _ = get_worksheets_cached()
       call_with_retry(bets_ws.clear)
       call_with_retry(
           lambda: bets_ws.update(
@@ -1761,7 +1896,7 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
 
   if col6_updates:
     with _SHEET_IO_LOCK:
-      users_ws, _, _ = get_worksheets_cached()
+      users_ws, _, _, _ = get_worksheets_cached()
       call_with_retry(
           lambda: users_ws.update(
               f"F2:F{len(col6_updates) + 1}",
@@ -1897,7 +2032,7 @@ try:
     else:
       clear_login_query_param()
 
-  df_users, df_bets, df_matches = fetch_all_sheet_data(
+  df_users, df_bets, df_matches, df_credit_logs = fetch_all_sheet_data(
       st.session_state.data_cache_buster, get_csv_mtime()
   )
 
@@ -2035,7 +2170,7 @@ try:
 
   if is_admin:
     with st.expander(
-        "หลังบ้านผู้ดูแลระบบ: ดึงสกอร์จาก API + สถิติรอบ/30วัน + เคลียร์ยอดรายบุคคล",
+        "หลังบ้านผู้ดูแลระบบ: ดึงสกอร์จาก API + สถิติรอบ/30วัน + เคลียร์ยอด + Log เครดิต",
         expanded=False,
     ):
       adm_c1, adm_c2 = st.columns(2)
@@ -2249,34 +2384,91 @@ try:
           pd.DataFrame(credit_records), use_container_width=True, hide_index=True
       )
 
-      st.markdown("**ปรับ/เติมเครดิตตั้งต้นให้สมาชิก**")
+      st.markdown(
+          "**บวกเครดิตเพิ่ม / ปรับเครดิตตั้งต้นให้สมาชิก (บันทึก Log ลงชีตอัตโนมัติ)**"
+      )
       target_usernames = df_users["username"].tolist()
       with st.form("admin_credit_form"):
         c_col1, c_col2 = st.columns([2, 2])
         target_u = c_col1.selectbox("เลือกสมาชิก", options=target_usernames)
-        current_u_base = int(
-            round(
-                float(
-                    df_users.loc[
-                        df_users["username"] == target_u, "base_credits"
-                    ].iloc[0]
-                )
-            )
+        target_row_u = df_users.loc[df_users["username"] == target_u].iloc[0]
+        target_disp_u = str(target_row_u.get("display_name", "")).strip() or target_u
+        current_u_base = int(round(float(target_row_u["base_credits"])))
+
+        c_col2.markdown(f"เครดิตตั้งต้นปัจจุบันของ **{target_u}**: `{current_u_base:,}`")
+        credit_mode = st.radio(
+            "เลือกรูปแบบการทำรายการ",
+            options=[
+                "บวกเครดิตเพิ่มจากของเดิม (ไม่ทับค่าเดิม)",
+                "กำหนดเครดิตตั้งต้นใหม่ (ทับค่าเดิม)",
+            ],
+            index=0,
+            horizontal=True,
         )
-        new_base_val = c_col2.number_input(
-            "กำหนดเครดิตตั้งต้นใหม่",
+        quick_add_1000 = st.checkbox(
+            "เติมด่วน +1,000 เครดิต (ใช้กับโหมดบวกเครดิตเพิ่ม)",
+            value=False,
+        )
+        input_credit_val = st.number_input(
+            "จำนวนเครดิต (ยอดบวกเพิ่ม หรือยอดตั้งต้นใหม่)",
             min_value=0,
             max_value=1000000,
-            value=current_u_base,
-            step=10,
+            value=1000,
+            step=100,
         )
-        if st.form_submit_button("บันทึกเครดิตสมาชิก"):
+        note_input = st.text_input(
+            "หมายเหตุเพิ่มเติม (ถ้ามี เช่น เติมเพิ่มรอบดึก / คืนเครดิต)",
+            value="",
+        )
+        if st.form_submit_button("บันทึกเครดิตและจด Log", type="primary"):
           row_idx_in_sheet = target_usernames.index(target_u) + 2
-          update_user_base_credit_safe(row_idx_in_sheet, int(new_base_val))
+          if credit_mode.startswith("บวกเครดิตเพิ่ม"):
+            add_amt = 1000 if quick_add_1000 else int(input_credit_val)
+            new_base_val = max(0, current_u_base + add_amt)
+            act_label = "บวกเครดิตเพิ่ม"
+            logged_amt = add_amt
+            success_msg = (
+                f"บวกเครดิตเพิ่มให้ {target_u} อีก +{add_amt:,} เครดิต "
+                f"(เครดิตตั้งต้นรวมเป็น {new_base_val:,}) และบันทึก Log แล้วครับ"
+            )
+          else:
+            new_base_val = int(input_credit_val)
+            act_label = "กำหนดเครดิตตั้งต้นใหม่"
+            logged_amt = new_base_val
+            success_msg = (
+                f"กำหนดเครดิตตั้งต้นใหม่ของ {target_u} เป็น {new_base_val:,} เครดิต "
+                "และบันทึก Log แล้วครับ"
+            )
+
+          update_user_credit_with_log_safe(
+              row_idx_in_sheet=row_idx_in_sheet,
+              target_username=target_u,
+              target_display_name=target_disp_u,
+              action_type=act_label,
+              amount_val=logged_amt,
+              old_base_val=current_u_base,
+              new_base_val=new_base_val,
+              admin_name=active_player_name,
+              note_text=note_input,
+          )
           st.cache_data.clear()
           st.session_state.data_cache_buster += 1
-          st.success(f"อัปเดตเครดิตของ {target_u} เป็น {int(new_base_val):,}")
+          st.success(success_msg)
           st.rerun()
+
+      st.markdown("**ประวัติการบวกเครดิตเพิ่ม / ปรับเครดิตทั้งหมด (Log)**")
+      df_all_credit_logs, _ = build_credit_log_display_df(df_credit_logs)
+      if df_all_credit_logs.empty:
+        st.info("ยังไม่มีประวัติการบวก/ปรับเครดิตในระบบครับ")
+      else:
+        show_cols_adm_log = [
+            c for c in df_all_credit_logs.columns if not str(c).startswith("_")
+        ]
+        st.dataframe(
+            df_all_credit_logs[show_cols_adm_log],
+            use_container_width=True,
+            hide_index=True,
+        )
 
       st.markdown("**ประวัติการแทงทั้งหมดในชีต (เก็บข้อมูลย้อนหลังทั้งหมด)**")
       df_all_slips, _, _ = build_grouped_bet_history(
@@ -2683,6 +2875,41 @@ try:
         unsafe_allow_html=True,
     )
     render_slips_dataframe(df_my_slips)
+
+  df_my_credit_logs, my_cycle_added_credits = build_credit_log_display_df(
+      df_credit_logs,
+      filter_username=current_user["username"],
+      filter_display_name=active_player_name,
+      after_dt=my_cycle_dt,
+  )
+  st.markdown("#### ประวัติการบวกเครดิตเพิ่ม / ปรับเครดิตของฉัน")
+  st.markdown(
+      f"""
+      <div class="bonus-log-box">
+          <div><strong>ยอดเครดิตที่ได้รับบวกเพิ่มในรอบปัจจุบัน: +{my_cycle_added_credits:,.2f} เครดิต</strong></div>
+          <div style="margin-top:0.2rem; color:#334155;">
+              แยกจากผลได้/เสียของบิลเดิมพัน เพื่อให้ตรวจสอบยอดเติมเพิ่มและผลแพ้ชนะได้ชัดเจน
+          </div>
+      </div>
+      """,
+      unsafe_allow_html=True,
+  )
+  if df_my_credit_logs.empty:
+    st.info("ยังไม่มีประวัติการบวกเครดิตเพิ่มหรือปรับเครดิตของบัญชีนี้ครับ")
+  else:
+    show_cols_user_log = [
+        "เวลา",
+        "ประเภทการทำรายการ",
+        "ยอดบวกเพิ่ม / กำหนด",
+        "เครดิตตั้งต้นเดิม",
+        "เครดิตตั้งต้นใหม่",
+        "หมายเหตุ",
+    ]
+    st.dataframe(
+        df_my_credit_logs[show_cols_user_log],
+        use_container_width=True,
+        hide_index=True,
+    )
 
 except Exception as main_err:
   st.error(f"เกิดข้อผิดพลาดในการโหลดแอป: {main_err}")
