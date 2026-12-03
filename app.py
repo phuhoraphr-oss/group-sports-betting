@@ -26,9 +26,9 @@ st.markdown(
             display: none;
         }
 
-        /* ธีมสว่างมาตรฐาน พื้นขาว ตัวหนังสือดำ */
+        /* ธีมใหม่ Modern Sport Light: พื้นเทาอ่อนสบายตา การ์ดขาวคมชัด ตัวอักษรเข้ม */
         .stApp {
-            background-color: #f8fafc;
+            background-color: #f1f5f9;
             color: #0f172a;
         }
         .stApp p, .stApp span, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp div {
@@ -112,10 +112,14 @@ st.markdown(
         }
 
         .credit-plain-text {
-            font-size: 1.02rem;
+            font-size: 1.04rem;
             font-weight: 700;
             color: #0f172a !important;
-            padding: 0.35rem 0.1rem 0.65rem 0.1rem;
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 0.45rem 0.8rem;
+            margin-bottom: 0.7rem;
         }
 
         .brand-header {
@@ -124,18 +128,20 @@ st.markdown(
             align-items: center;
             justify-content: center;
             text-align: center;
-            padding: 0.65rem 0.5rem 0.85rem 0.5rem;
+            padding: 0.7rem 0.5rem 0.9rem 0.5rem;
             margin-bottom: 0.65rem;
-            background-color: #ffffff;
-            border: 1px solid #e2e8f0;
+            background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+            border: 1px solid #cbd5e1;
+            border-top: 4px solid #0284c7;
             border-radius: 12px;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
         }
         .brand-logo-box {
             width: 54px;
             height: 54px;
             border-radius: 16px;
-            background: #f1f5f9;
-            border: 1px solid #cbd5e1;
+            background: #e0f2fe;
+            border: 1px solid #7dd3fc;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -156,7 +162,7 @@ st.markdown(
             border: 1px solid #cbd5e1;
             border-radius: 10px;
             margin-bottom: 0.6rem;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
         }
         div[data-testid="stExpander"] summary {
             background-color: #ffffff;
@@ -175,11 +181,12 @@ st.markdown(
         .match-card {
             background-color: #ffffff;
             border: 1px solid #cbd5e1;
+            border-left: 4px solid #0284c7;
             border-radius: 10px;
             padding: 0.65rem 0.8rem;
             margin-top: 0.25rem;
             margin-bottom: 0.45rem;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
         }
         .match-top-meta {
             display: flex;
@@ -221,8 +228,8 @@ st.markdown(
         .match-end-divider {
             display: block;
             width: 100%;
-            height: 5px;
-            background-color: #0f172a;
+            height: 4px;
+            background-color: #334155;
             border: none;
             border-radius: 999px;
             margin: 1.05rem 0 1.15rem 0;
@@ -231,14 +238,15 @@ st.markdown(
         .slip-box {
             background-color: #ffffff;
             border: 1px solid #cbd5e1;
+            border-top: 4px solid #eab308;
             border-radius: 12px;
             padding: 0.85rem;
             margin-bottom: 0.75rem;
-            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
         }
         .slip-item-card {
             background-color: #f8fafc;
-            border: 1px solid #e2e8f0;
+            border: 1px solid #cbd5e1;
             border-radius: 8px;
             padding: 0.5rem 0.65rem;
             margin-bottom: 0.45rem;
@@ -259,21 +267,21 @@ st.markdown(
             transition: none;
         }
         div.stButton > button:hover {
-            background-color: #f1f5f9 !important;
+            background-color: #e2e8f0 !important;
             border-color: #94a3b8 !important;
             color: #0f172a !important;
         }
 
         /* ปุ่มที่ถูกเลือกอยู่ (ไฮไลต์สีเหลืองทอง ขอบเข้ม กดซ้ำเพื่อยกเลิก) */
         div.stButton > button[kind="primary"] {
-            background-color: #fef08a !important;
-            border: 2px solid #eab308 !important;
+            background-color: #fde047 !important;
+            border: 2px solid #ca8a04 !important;
             color: #0f172a !important;
             font-weight: 700 !important;
         }
         div.stButton > button[kind="primary"]:hover {
-            background-color: #fde047 !important;
-            border-color: #ca8a04 !important;
+            background-color: #facc15 !important;
+            border-color: #a16207 !important;
             color: #0f172a !important;
         }
 
@@ -293,8 +301,8 @@ st.markdown(
             color: #0f172a;
         }
         table.slips-table th {
-            background-color: #f1f5f9;
-            color: #1e293b;
+            background-color: #e2e8f0;
+            color: #0f172a;
             font-weight: 700;
             text-align: left;
             padding: 8px 10px;
@@ -753,6 +761,18 @@ def get_worksheets_fresh():
   matches_ws = sh.worksheet("matches")
   bets_ws = ensure_bets_worksheet(sh)
   return users_ws, matches_ws, bets_ws
+
+
+def clear_all_bets_and_reset_settled():
+  """ล้างประวัติการเดิมพันทั้งหมดในแท็บ bets และรีเซ็ต settled_payout ในแท็บ users เป็น 0"""
+  users_ws, _, bets_ws = get_worksheets_fresh()
+  bets_ws.clear()
+  bets_ws.update("A1", [BET_COLUMNS], value_input_option="USER_ENTERED")
+
+  u_records = users_ws.get_all_records()
+  if u_records:
+    for idx_u in range(len(u_records)):
+      users_ws.update_cell(idx_u + 2, 6, 0)
 
 
 @st.cache_data(ttl=15, show_spinner=False)
@@ -1572,6 +1592,27 @@ try:
             st.rerun()
           except Exception as calc_err:
             st.error(f"คำนวณผลไม่สำเร็จ: {calc_err}")
+
+      st.markdown("---")
+      st.markdown("**ล้างข้อมูลทดสอบ (ล้างประวัติการแทงทั้งหมดในชีต bets)**")
+      confirm_wipe = st.checkbox(
+          "ยืนยันว่าต้องการลบประวัติการเดิมพันทั้งหมดและรีเซ็ตยอดสรุปผลของทุกคน",
+          key="confirm_wipe_bets_cb",
+      )
+      if st.button(
+          "ล้างประวัติการแทงทั้งหมด",
+          disabled=not confirm_wipe,
+          use_container_width=True,
+      ):
+        try:
+          clear_all_bets_and_reset_settled()
+          st.session_state.selected_picks_by_match = {}
+          st.cache_data.clear()
+          st.session_state.data_cache_buster += 1
+          st.success("ล้างประวัติการเดิมพันทั้งหมดเรียบร้อยแล้วครับ พร้อมเริ่มทดสอบใหม่")
+          st.rerun()
+        except Exception as wipe_err:
+          st.error(f"ล้างประวัติไม่สำเร็จ: {wipe_err}")
 
       if st.session_state.last_api_debug:
         dbg = st.session_state.last_api_debug
