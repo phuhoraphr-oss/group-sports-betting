@@ -390,6 +390,7 @@ MATCHES_CSV_FILE = Path(__file__).parent / "matches.csv"
 LOGIN_DOG_IMAGE_FILE = Path(__file__).parent / "login_dogs.jpg"
 DEFAULT_CREDITS = 100
 PLAYER_HISTORY_RETENTION_DAYS = 7
+MONTHLY_STATS_DAYS = 30
 SESSION_TTL_SECONDS = 2 * 60 * 60
 DEFAULT_AUTH_SECRET = "sports-match-board-fixed-secret-2026"
 
@@ -1563,6 +1564,8 @@ def build_grouped_bet_history(
       in_window = False
     if before_dt is not None and slip_dt is not None and slip_dt >= before_dt:
       in_window = False
+    if cutoff_days_dt is not None and slip_dt is not None and slip_dt < cutoff_days_dt:
+      in_window = False
 
     if in_window:
       used_credits_by_player[p_key] = (
@@ -1575,10 +1578,6 @@ def build_grouped_bet_history(
 
     if filter_player and norm_key(player) != norm_key(filter_player):
       continue
-
-    if cutoff_days_dt is not None and slip_dt is not None:
-      if slip_dt < cutoff_days_dt:
-        continue
 
     if not in_window:
       continue
@@ -1966,7 +1965,7 @@ try:
 
   if is_admin:
     with st.expander(
-        "หลังบ้านผู้ดูแลระบบ: ดึงสกอร์จาก API + สรุป 7 วัน + เคลียร์ยอดรายบุคคล",
+        "หลังบ้านผู้ดูแลระบบ: ดึงสกอร์จาก API + สถิติรอบ/30วัน + เคลียร์ยอดรายบุคคล",
         expanded=False,
     ):
       adm_c1, adm_c2 = st.columns(2)
@@ -2027,7 +2026,7 @@ try:
 
       st.markdown("---")
       st.markdown(
-          "**เคลียร์ยอดเฉพาะ user ที่เลือก (ไม่กระทบคนอื่น และไม่ลบประวัติในชีต)**"
+          "**เคลียร์ยอดเฉพาะ user ที่เลือก (รีเซ็ตยอดรอบนี้เป็น 0 แต่เก็บสถิติ 30 วันไว้)**"
       )
       user_label_to_uname = {}
       user_option_labels = []
@@ -2054,7 +2053,7 @@ try:
           key="admin_settle_debt_mode",
       )
       confirm_settle = st.checkbox(
-          "ยืนยันเคลียร์ยอดเฉพาะรายชื่อที่เลือก (ข้อมูลบิลทั้งหมดในชีตจะยังอยู่ครบ และผู้เล่นยังดูย้อนหลังได้ 7 วัน)",
+          "ยืนยันเคลียร์ยอดเฉพาะรายชื่อที่เลือก (ยอดรอบนี้จะเริ่มนับใหม่เป็น 0 ส่วนประวัติบิลและสถิติรายเดือนยังคงอยู่ครบ)",
           key="confirm_settle_cycle_cb",
       )
       if st.button(
@@ -2118,6 +2117,12 @@ try:
           filter_player=None,
           within_days=PLAYER_HISTORY_RETENTION_DAYS,
       )
+      _, mo_used_map, mo_settled_map = build_grouped_bet_history(
+          df_bets,
+          df_matches,
+          filter_player=None,
+          within_days=MONTHLY_STATS_DAYS,
+      )
 
       credit_records = []
       for _, u_r in df_users.iterrows():
@@ -2140,6 +2145,7 @@ try:
             )
         )
         u_rem = round(u_base - cyc_used + cyc_settled - u_debt, 2)
+        cyc_net_plus_minus = round(cyc_settled - cyc_used, 2)
 
         wk_used = float(wk_used_map.get(u_disp_k, wk_used_map.get(u_user_k, 0.0)))
         wk_settled = float(
@@ -2147,18 +2153,28 @@ try:
         )
         wk_net_plus_minus = round(wk_settled - wk_used, 2)
 
+        mo_used = float(mo_used_map.get(u_disp_k, mo_used_map.get(u_user_k, 0.0)))
+        mo_settled = float(
+            mo_settled_map.get(u_disp_k, mo_settled_map.get(u_user_k, 0.0))
+        )
+        mo_net_plus_minus = round(mo_settled - mo_used, 2)
+
         credit_records.append({
             "username": u_r["username"],
             "ชื่อสมาชิก": u_disp,
             "เครดิตตั้งต้น": int(round(u_base)),
             "แทงรอบนี้": int(round(cyc_used)),
             "รับรอบนี้": round(cyc_settled, 2),
+            "บวก/ลบ รอบนี้": cyc_net_plus_minus,
             "ยอดหักหนี้สะสม": round(u_debt, 2),
             "เครดิตคงเหลือ": u_rem,
             "บวก/ลบ 7 วัน": wk_net_plus_minus,
+            "บวก/ลบ 30 วัน": mo_net_plus_minus,
             "เคลียร์ล่าสุด": u_cyc_ts or "-",
         })
-      st.markdown("**ตารางเครดิต + ยอดบวก/ลบ 7 วัน + ยอดหักหนี้ รายบุคคล**")
+      st.markdown(
+          "**ตารางเครดิต + บวก/ลบ รอบนี้ (รีเซ็ตเมื่อเคลียร์) + สถิติ 7 วัน & 30 วัน**"
+      )
       st.dataframe(
           pd.DataFrame(credit_records), use_container_width=True, hide_index=True
       )
