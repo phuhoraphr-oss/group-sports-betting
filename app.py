@@ -1,7 +1,10 @@
 from datetime import datetime, timedelta
+import hashlib
+import hmac
 import html
 from pathlib import Path
 import re
+import time
 import uuid
 import gspread
 from google.oauth2.service_account import Credentials
@@ -364,6 +367,7 @@ SHEET_NAME = "group-sports-betting"
 CREDENTIALS_FILE = "credentials.json"
 MATCHES_CSV_FILE = Path(__file__).parent / "matches.csv"
 DEFAULT_CREDITS = 100
+SESSION_TTL_SECONDS = 2 * 60 * 60  # ค้างล็อกอินได้ 2 ชั่วโมง แล้วหมดอายุเอง
 
 API_KEY = "38c8607e5226f8feb74421aea837750b7dbcda0017e4ff425176845e74339160"
 BASE_URL = "https://apiv3.apifootball.com/"
@@ -508,6 +512,63 @@ COMMON_CLUB_STOPWORDS = {
 }
 
 
+def get_auth_signing_key():
+  try:
+    if "app_secret" in st.secrets and str(st.secrets["app_secret"]).strip():
+      return str(st.secrets["app_secret"]).strip().encode("utf-8")
+  except Exception:
+    pass
+  if "_auth_ephemeral_key" not in st.session_state:
+    st.session_state._auth_ephemeral_key = uuid.uuid4().hex.encode("utf-8")
+  return st.session_state._auth_ephemeral_key
+
+
+def build_auth_token(username, exp_timestamp):
+  payload = f"{username}:{int(exp_timestamp)}"
+  sig = hmac.new(
+      get_auth_signing_key(), payload.encode("utf-8"), hashlib.sha256
+  ).hexdigest()
+  return f"{username}|{int(exp_timestamp)}|{sig}"
+
+
+def parse_and_verify_auth_token(token_str):
+  raw = str(token_str or "").strip()
+  parts = raw.split("|")
+  if len(parts) != 3:
+    return None
+  uname, exp_str, sig = parts
+  if not uname or not sig:
+    return None
+  try:
+    exp_ts = int(exp_str)
+  except ValueError:
+    return None
+  if time.time() > exp_ts:
+    return None
+  payload = f"{uname}:{exp_ts}"
+  expected_sig = hmac.new(
+      get_auth_signing_key(), payload.encode("utf-8"), hashlib.sha256
+  ).hexdigest()
+  if not hmac.compare_digest(sig, expected_sig):
+    return None
+  return uname, exp_ts
+
+
+def persist_login_query_param(username, exp_timestamp):
+  try:
+    st.query_params["auth"] = build_auth_token(username, exp_timestamp)
+  except Exception:
+    pass
+
+
+def clear_login_query_param():
+  try:
+    if "auth" in st.query_params:
+      del st.query_params["auth"]
+  except Exception:
+    pass
+
+
 def norm_key(val):
   return re.sub(r"\s+", " ", str(val or "").strip()).lower()
 
@@ -594,7 +655,11 @@ def format_line_signed(line_val, force_opposite_sign=False):
   if abs(num) < 1e-9:
     return "0.0"
   sign_str = "+" if num > 0 else "-"
-  return f"{sign_str}{abs(num):.2f}" if abs(abs(num) - 0.25) < 1e-6 else f"{sign_str}{abs(num):.1f}"
+  return (
+      f"{sign_str}{abs(num):.2f}"
+      if abs(abs(num) - 0.25) < 1e-6
+      else f"{sign_str}{abs(num):.1f}"
+  )
 
 
 def format_line_unsigned(line_val):
@@ -1058,7 +1123,9 @@ def evaluate_raw_result_string(raw_res, choice_text):
     if hc_m:
       side = hc_m.group(1)
       raw_line = hc_m.group(2).strip()
-      slash_m = re.match(r"^([+-]?\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)$", raw_line)
+      slash_m = re.match(
+          r"^([+-]?\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)$", raw_line
+      )
       if slash_m:
         v1 = float(slash_m.group(1))
         v2_abs = abs(float(slash_m.group(2)))
@@ -1066,7 +1133,11 @@ def evaluate_raw_result_string(raw_res, choice_text):
         v2 = sign * v2_abs
         parts = []
         for sub_v in (v1, v2):
-          adj = (h_goals - a_goals + sub_v) if side == "เจ้าบ้าน" else (a_goals - h_goals + sub_v)
+          adj = (
+              (h_goals - a_goals + sub_v)
+              if side == "เจ้าบ้าน"
+              else (a_goals - h_goals + sub_v)
+          )
           if adj > 0.05:
             parts.append("W")
           elif abs(adj) <= 0.05:
@@ -1108,14 +1179,18 @@ def evaluate_raw_result_string(raw_res, choice_text):
     if ou_m:
       side = ou_m.group(1)
       raw_line = ou_m.group(2).strip()
-      slash_m = re.match(r"^([+-]?\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)$", raw_line)
+      slash_m = re.match(
+          r"^([+-]?\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)$", raw_line
+      )
       total_goals = h_goals + a_goals
       if slash_m:
         v1 = float(slash_m.group(1))
         v2 = float(slash_m.group(2))
         parts = []
         for sub_v in (v1, v2):
-          diff = (total_goals - sub_v) if side == "สูง" else (sub_v - total_goals)
+          diff = (
+              (total_goals - sub_v) if side == "สูง" else (sub_v - total_goals)
+          )
           if diff > 0.05:
             parts.append("W")
           elif abs(diff) <= 0.05:
@@ -1341,7 +1416,6 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
           settled_payout_by_player.get(p_key, 0.0) + 0.0
       )
     else:
-      # คำนวณยอดรับจริงตามตัวคูณจริงของทุกคู่คูณรวมกัน (รวมทุน)
       actual_payout = round(slip_stake * actual_mult, 2)
       actual_payout_text = f"{actual_payout:,.2f}"
       settled_payout_by_player[p_key] = (
@@ -1443,7 +1517,9 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
         if board_res and board_res != "-":
           updated_bets.at[b_idx, "settled_result"] = board_res
 
-    rows_bets_write = [BET_COLUMNS] + updated_bets[BET_COLUMNS].fillna("").values.tolist()
+    rows_bets_write = (
+        [BET_COLUMNS] + updated_bets[BET_COLUMNS].fillna("").values.tolist()
+    )
     bets_ws.clear()
     bets_ws.update("A1", rows_bets_write, value_input_option="USER_ENTERED")
 
@@ -1566,6 +1642,8 @@ try:
     st.session_state.data_cache_buster = 0
   if "logged_in_user" not in st.session_state:
     st.session_state.logged_in_user = None
+  if "session_exp_ts" not in st.session_state:
+    st.session_state.session_exp_ts = 0
   if "selected_picks_by_match" not in st.session_state:
     st.session_state.selected_picks_by_match = {}
   if "stake_credit_value" not in st.session_state:
@@ -1581,6 +1659,31 @@ try:
   df_matches = load_matches_cached(
       get_csv_mtime(), st.session_state.data_cache_buster
   )
+
+  # กู้คืนสถานะล็อกอินจาก query param หลังกดรีเฟรช (หมดอายุอัตโนมัติเมื่อครบ 2 ชั่วโมง)
+  if st.session_state.logged_in_user is None:
+    token_param = st.query_params.get("auth")
+    verified_auth = parse_and_verify_auth_token(token_param)
+    if verified_auth:
+      auth_uname, auth_exp = verified_auth
+      matched_restored = df_users[df_users["username"] == auth_uname]
+      if not matched_restored.empty:
+        row_rest = matched_restored.iloc[0]
+        st.session_state.logged_in_user = {
+            "username": row_rest["username"],
+            "display_name": row_rest["display_name"] or row_rest["username"],
+            "role": row_rest["role"],
+            "base_credits": float(row_rest["base_credits"]),
+        }
+        st.session_state.session_exp_ts = auth_exp
+    elif token_param:
+      clear_login_query_param()
+  else:
+    if time.time() > float(st.session_state.get("session_exp_ts", 0)):
+      st.session_state.logged_in_user = None
+      st.session_state.session_exp_ts = 0
+      st.session_state.selected_picks_by_match = {}
+      clear_login_query_param()
 
   if st.session_state.bet_receipt_popup is not None:
     show_bet_success_dialog(st.session_state.bet_receipt_popup)
@@ -1617,13 +1720,16 @@ try:
           st.error("ชื่อผู้ใช้หรือรหัส PIN ไม่ถูกต้องครับ")
         else:
           row_u = matched.iloc[0]
+          exp_ts = int(time.time()) + SESSION_TTL_SECONDS
           st.session_state.logged_in_user = {
               "username": row_u["username"],
               "display_name": row_u["display_name"] or row_u["username"],
               "role": row_u["role"],
               "base_credits": float(row_u["base_credits"]),
           }
+          st.session_state.session_exp_ts = exp_ts
           st.session_state.selected_picks_by_match = {}
+          persist_login_query_param(row_u["username"], exp_ts)
           st.rerun()
     st.stop()
 
@@ -1675,7 +1781,9 @@ try:
     st.rerun()
   if top_r.button("ออก", use_container_width=True):
     st.session_state.logged_in_user = None
+    st.session_state.session_exp_ts = 0
     st.session_state.selected_picks_by_match = {}
+    clear_login_query_param()
     st.rerun()
 
   st.markdown(
@@ -1719,7 +1827,8 @@ try:
             st.cache_data.clear()
             st.session_state.data_cache_buster += 1
             st.success(
-                f"ช่วงวัน {f_d} ถึง {t_d} | API คืนมา {ev_total} คู่ | อัปเดตสกอร์สำเร็จ {m_cnt} คู่"
+                f"ช่วงวัน {f_d} ถึง {t_d} | API คืนมา {ev_total} คู่ |"
+                f" อัปเดตสกอร์สำเร็จ {m_cnt} คู่"
             )
             st.rerun()
           except Exception as api_err:
@@ -1738,7 +1847,8 @@ try:
             st.cache_data.clear()
             st.session_state.data_cache_buster += 1
             st.success(
-                "คำนวณผลบิล ยอดรับจริง และเครดิตสมาชิกจากสกอร์ในชีตเรียบร้อยแล้วครับ (ไม่ทับสกอร์ในชีต)"
+                "คำนวณผลบิล ยอดรับจริง และเครดิตสมาชิกจากสกอร์ในชีตเรียบร้อยแล้วครับ"
+                " (ไม่ทับสกอร์ในชีต)"
             )
             st.rerun()
           except Exception as calc_err:
@@ -1747,7 +1857,9 @@ try:
       st.markdown("---")
       st.markdown("**ล้างข้อมูลทดสอบ (ล้างประวัติการแทงทั้งหมดในชีต bets)**")
       confirm_wipe = st.checkbox(
-          "ยืนยันว่าต้องการลบประวัติการเดิมพันทั้งหมดและรีเซ็ตยอดสรุปผลของทุกคน",
+          (
+              "ยืนยันว่าต้องการลบประวัติการเดิมพันทั้งหมดและรีเซ็ตยอดสรุปผลของทุกคน"
+          ),
           key="confirm_wipe_bets_cb",
       )
       if st.button(
@@ -1760,7 +1872,9 @@ try:
           st.session_state.selected_picks_by_match = {}
           st.cache_data.clear()
           st.session_state.data_cache_buster += 1
-          st.success("ล้างประวัติการเดิมพันทั้งหมดเรียบร้อยแล้วครับ พร้อมเริ่มทดสอบใหม่")
+          st.success(
+              "ล้างประวัติการเดิมพันทั้งหมดเรียบร้อยแล้วครับ พร้อมเริ่มทดสอบใหม่"
+          )
           st.rerun()
         except Exception as wipe_err:
           st.error(f"ล้างประวัติไม่สำเร็จ: {wipe_err}")
@@ -1769,12 +1883,14 @@ try:
         dbg = st.session_state.last_api_debug
         if dbg["unmatched"]:
           st.warning(
-              "คู่ในชีตที่ยังจับชื่อทีมกับ API ไม่ตรง (กรอกสกอร์ลงในชีตเองได้เลย): "
+              "คู่ในชีตที่ยังจับชื่อทีมกับ API ไม่ตรง"
+              " (กรอกสกอร์ลงในชีตเองได้เลย): "
               + ", ".join(dbg["unmatched"])
           )
         if dbg["samples"]:
           with st.expander(
-              f"ดูรายชื่อคู่ที่ API คืนมา ({dbg['total_events']} คู่ ในช่วง {dbg['range']})",
+              f"ดูรายชื่อคู่ที่ API คืนมา ({dbg['total_events']} คู่ ในช่วง"
+              f" {dbg['range']})",
               expanded=False,
           ):
             kw = st.text_input("ค้นหาชื่อทีมในรายการ API", key="api_search_kw")
@@ -1888,9 +2004,7 @@ try:
           "league_clean", sort=False
       ):
         match_count = len(league_df)
-        default_open = (
-            "พรีเมียร์ลีก" in league_name or "premier" in league_name.lower()
-        )
+        default_open = False  # พับทุกลีกไว้เป็นค่าเริ่มต้น ให้ผู้ใช้กดเปิดดูเอง
 
         with st.expander(
             f"⚽ {league_name} ({match_count})", expanded=default_open
@@ -2136,7 +2250,9 @@ try:
           receipt_items.append(f"{p_info.get('match_label', '')} — {choice_water}")
 
         append_bets_rows_safe(rows_to_append)
-        after_stake_credits = max(0.0, round(remaining_credits - float(stake_val), 2))
+        after_stake_credits = max(
+            0.0, round(remaining_credits - float(stake_val), 2)
+        )
         st.session_state.selected_picks_by_match = {}
         st.session_state.bet_receipt_popup = {
             "player_name": active_player_name,
