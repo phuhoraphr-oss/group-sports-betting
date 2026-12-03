@@ -123,6 +123,16 @@ st.markdown(
             margin-bottom: 0.7rem;
         }
 
+        .cycle-summary-box {
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-left: 4px solid #0284c7;
+            border-radius: 10px;
+            padding: 0.6rem 0.8rem;
+            margin-bottom: 0.65rem;
+            font-size: 0.88rem;
+        }
+
         .brand-header {
             display: flex;
             flex-direction: column;
@@ -1388,6 +1398,7 @@ def build_grouped_bet_history(
     matches_df,
     filter_player=None,
     after_dt=None,
+    before_dt=None,
     within_days=None,
 ):
   if bets_df.empty or "player_name" not in bets_df.columns:
@@ -1547,11 +1558,13 @@ def build_grouped_bet_history(
       else:
         slip_result_text = "เสียครึ่ง"
 
-    in_current_cycle = True
+    in_window = True
     if after_dt is not None and slip_dt is not None and slip_dt < after_dt:
-      in_current_cycle = False
+      in_window = False
+    if before_dt is not None and slip_dt is not None and slip_dt >= before_dt:
+      in_window = False
 
-    if in_current_cycle:
+    if in_window:
       used_credits_by_player[p_key] = (
           used_credits_by_player.get(p_key, 0.0) + slip_stake
       )
@@ -1567,6 +1580,9 @@ def build_grouped_bet_history(
       if slip_dt < cutoff_days_dt:
         continue
 
+    if not in_window:
+      continue
+
     summary_rows.append({
         "เวลา": ts,
         "ผู้แทง": player,
@@ -1577,6 +1593,9 @@ def build_grouped_bet_history(
         "ยอดรับถ้าเข้าหมด": f"{est_win:,.2f}",
         "สถานะผล": slip_result_text,
         "ยอดรับจริง": actual_payout_text,
+        "_stake_num": slip_stake,
+        "_payout_num": actual_payout_num if is_settled else 0.0,
+        "_is_settled": is_settled,
     })
 
   return (
@@ -1587,12 +1606,14 @@ def build_grouped_bet_history(
 
 
 def render_slips_dataframe(df_slips):
-  cols = list(df_slips.columns)
-  ths = "".join(f"<th>{html.escape(str(c))}</th>" for c in cols)
+  display_cols = [
+      c for c in df_slips.columns if not str(c).startswith("_")
+  ]
+  ths = "".join(f"<th>{html.escape(str(c))}</th>" for c in display_cols)
   trs = []
   for _, row in df_slips.iterrows():
     tds = []
-    for c in cols:
+    for c in display_cols:
       val_esc = html.escape(str(row.get(c, "")))
       if c == "รายการที่เลือกในชุด":
         tds.append(f'<td class="picks-cell">{val_esc}</td>')
@@ -2501,17 +2522,80 @@ try:
   st.markdown(
       f"#### ประวัติบิลของฉัน (แสดงย้อนหลัง {PLAYER_HISTORY_RETENTION_DAYS} วัน)"
   )
-  df_my_slips, _, _ = build_grouped_bet_history(
-      df_bets,
-      df_matches,
-      filter_player=active_player_name,
-      within_days=PLAYER_HISTORY_RETENTION_DAYS,
+  history_view_mode = st.radio(
+      "เลือกรูปแบบการดูประวัติบิล",
+      options=[
+          "รอบปัจจุบัน (หลังเคลียร์ล่าสุด)",
+          "รอบบิลก่อนหน้า (รอบที่เคลียร์ไปแล้ว)",
+          "ทั้งหมด (7 วัน)",
+      ],
+      horizontal=True,
+      key="player_history_cycle_mode",
   )
-  if df_my_slips.empty:
-    st.info(
-        f"ยังไม่มีประวัติบิลในช่วง {PLAYER_HISTORY_RETENTION_DAYS} วันล่าสุดครับ"
+
+  if history_view_mode == "รอบปัจจุบัน (หลังเคลียร์ล่าสุด)":
+    df_my_slips, _, _ = build_grouped_bet_history(
+        df_bets,
+        df_matches,
+        filter_player=active_player_name,
+        after_dt=my_cycle_dt,
+        within_days=PLAYER_HISTORY_RETENTION_DAYS,
+    )
+    cycle_label_note = (
+        f"เริ่มนับรอบตั้งแต่เวลา {my_cycle_dt.strftime('%Y-%m-%d %H:%M:%S')}"
+        if my_cycle_dt is not None
+        else "รอบปัจจุบัน (ยังไม่เคยเคลียร์ยอด)"
+    )
+  elif history_view_mode == "รอบบิลก่อนหน้า (รอบที่เคลียร์ไปแล้ว)":
+    df_my_slips, _, _ = build_grouped_bet_history(
+        df_bets,
+        df_matches,
+        filter_player=active_player_name,
+        before_dt=my_cycle_dt,
+        within_days=PLAYER_HISTORY_RETENTION_DAYS,
+    )
+    cycle_label_note = (
+        f"บิลก่อนเวลาเคลียร์ {my_cycle_dt.strftime('%Y-%m-%d %H:%M:%S')} (ย้อนหลัง 7 วัน)"
+        if my_cycle_dt is not None
+        else "ยังไม่มีรอบบิลก่อนหน้า (ยังไม่เคยเคลียร์ยอด)"
     )
   else:
+    df_my_slips, _, _ = build_grouped_bet_history(
+        df_bets,
+        df_matches,
+        filter_player=active_player_name,
+        within_days=PLAYER_HISTORY_RETENTION_DAYS,
+    )
+    cycle_label_note = "แสดงทุกบิลที่เดิมพันในช่วง 7 วันล่าสุด"
+
+  if df_my_slips.empty:
+    st.caption(cycle_label_note)
+    st.info("ไม่มีประวัติบิลในช่วงรอบที่เลือกครับ")
+  else:
+    total_slips_cnt = len(df_my_slips)
+    sum_stake_val = round(float(df_my_slips["_stake_num"].sum()), 2)
+    sum_payout_val = round(float(df_my_slips["_payout_num"].sum()), 2)
+    net_diff_val = round(sum_payout_val - sum_stake_val, 2)
+    net_diff_str = (
+        f"+{net_diff_val:,.2f}"
+        if net_diff_val > 0
+        else f"{net_diff_val:,.2f}"
+    )
+
+    st.markdown(
+        f"""
+        <div class="cycle-summary-box">
+            <div><strong>{html.escape(cycle_label_note)}</strong></div>
+            <div style="margin-top:0.25rem;">
+                เดิมพันทั้งหมด: <strong>{total_slips_cnt}</strong> บิล
+                &nbsp;|&nbsp; ยอดแทงรวม: <strong>{sum_stake_val:,.2f}</strong>
+                &nbsp;|&nbsp; ยอดรับจริงรวม: <strong>{sum_payout_val:,.2f}</strong>
+                &nbsp;|&nbsp; บวก/ลบสุทธิ: <strong>{net_diff_str}</strong> เครดิต
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     render_slips_dataframe(df_my_slips)
 
 except Exception as main_err:
