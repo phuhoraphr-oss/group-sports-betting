@@ -5,9 +5,11 @@ import hmac
 import html
 from pathlib import Path
 import re
+import threading
 import time
 import uuid
 import gspread
+from gspread.exceptions import APIError
 from google.oauth2.service_account import Credentials
 import pandas as pd
 import requests
@@ -398,6 +400,7 @@ API_KEY = "38c8607e5226f8feb74421aea837750b7dbcda0017e4ff425176845e74339160"
 BASE_URL = "https://apiv3.apifootball.com/"
 
 WIDE_GAP = "\u00A0\u00A0\u00A0\u00A0"
+_SHEET_IO_LOCK = threading.Lock()
 
 MATCH_COLUMNS = [
     "match_id",
@@ -537,6 +540,26 @@ COMMON_CLUB_STOPWORDS = {
     "ทีม",
     "สโมสร",
 }
+
+
+def call_with_retry(func, retries=3, base_delay=0.6):
+  last_exc = None
+  for attempt in range(retries):
+    try:
+      return func()
+    except APIError as exc:
+      last_exc = exc
+      status_code = getattr(getattr(exc, "response", None), "status_code", None)
+      err_text = str(exc)
+      is_transient = (
+          status_code in (429, 500, 502, 503, 504)
+          or "[503]" in err_text
+          or "[429]" in err_text
+      )
+      if not is_transient or attempt == retries - 1:
+        raise
+      time.sleep(base_delay * (2**attempt))
+  raise last_exc
 
 
 def get_login_logo_html():
@@ -886,12 +909,14 @@ def get_cached_spreadsheet():
     )
 
   client = gspread.authorize(creds)
-  sh = client.open(SHEET_NAME)
+  sh = call_with_retry(lambda: client.open(SHEET_NAME))
 
   try:
-    users_ws = sh.worksheet("users")
+    users_ws = call_with_retry(lambda: sh.worksheet("users"))
   except gspread.WorksheetNotFound:
-    users_ws = sh.add_worksheet(title="users", rows=100, cols=10)
+    users_ws = call_with_retry(
+        lambda: sh.add_worksheet(title="users", rows=100, cols=10)
+    )
     default_rows = [
         USER_COLUMNS,
         ["admin", "ผู้ดูแลระบบ", "9999", DEFAULT_CREDITS, "admin", 0, 0, ""],
@@ -902,19 +927,35 @@ def get_cached_spreadsheet():
       default_rows.append(
           [uid, f"สมาชิก {i:02d}", pin, DEFAULT_CREDITS, "user", 0, 0, ""]
       )
-    users_ws.update("A1", default_rows, value_input_option="USER_ENTERED")
+    call_with_retry(
+        lambda: users_ws.update(
+            "A1", default_rows, value_input_option="USER_ENTERED"
+        )
+    )
 
   try:
-    matches_ws = sh.worksheet("matches")
+    matches_ws = call_with_retry(lambda: sh.worksheet("matches"))
   except gspread.WorksheetNotFound:
-    matches_ws = sh.add_worksheet(title="matches", rows=200, cols=20)
-    matches_ws.update("A1", [MATCH_COLUMNS], value_input_option="USER_ENTERED")
+    matches_ws = call_with_retry(
+        lambda: sh.add_worksheet(title="matches", rows=200, cols=20)
+    )
+    call_with_retry(
+        lambda: matches_ws.update(
+            "A1", [MATCH_COLUMNS], value_input_option="USER_ENTERED"
+        )
+    )
 
   try:
-    bets_ws = sh.worksheet("bets")
+    bets_ws = call_with_retry(lambda: sh.worksheet("bets"))
   except gspread.WorksheetNotFound:
-    bets_ws = sh.add_worksheet(title="bets", rows=1000, cols=10)
-    bets_ws.update("A1", [BET_COLUMNS], value_input_option="USER_ENTERED")
+    bets_ws = call_with_retry(
+        lambda: sh.add_worksheet(title="bets", rows=1000, cols=10)
+    )
+    call_with_retry(
+        lambda: bets_ws.update(
+            "A1", [BET_COLUMNS], value_input_option="USER_ENTERED"
+        )
+    )
 
   return sh, users_ws, matches_ws, bets_ws
 
@@ -924,87 +965,96 @@ def get_worksheets_cached():
   return users_ws, matches_ws, bets_ws
 
 
-@st.cache_data(ttl=30, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False)
 def fetch_all_sheet_data(cache_buster=0, csv_mtime=0.0):
   _ = cache_buster, csv_mtime
-  users_ws, matches_ws, bets_ws = get_worksheets_cached()
+  with _SHEET_IO_LOCK:
+    users_ws, matches_ws, bets_ws = get_worksheets_cached()
 
-  u_records = users_ws.get_all_records()
-  if not u_records:
-    df_u = pd.DataFrame(columns=USER_COLUMNS)
-  else:
-    df_u = pd.DataFrame(u_records)
-    for col in USER_COLUMNS:
-      if col not in df_u.columns:
-        if col in ["settled_payout", "debt_deducted"]:
-          df_u[col] = 0.0
-        elif col == "cycle_start_ts":
-          df_u[col] = ""
-        else:
-          df_u[col] = ""
-    df_u["username"] = df_u["username"].astype(str).str.strip()
-    df_u["display_name"] = df_u["display_name"].astype(str).str.strip()
-    df_u["pin"] = df_u["pin"].astype(str).str.strip()
-    df_u["base_credits"] = pd.to_numeric(
-        df_u["base_credits"], errors="coerce"
-    ).fillna(DEFAULT_CREDITS)
-    df_u["role"] = df_u["role"].astype(str).str.strip().str.lower()
-    df_u.loc[df_u["role"] == "", "role"] = "user"
-    df_u["settled_payout"] = pd.to_numeric(
-        df_u["settled_payout"], errors="coerce"
-    ).fillna(0.0)
-    df_u["debt_deducted"] = pd.to_numeric(
-        df_u["debt_deducted"], errors="coerce"
-    ).fillna(0.0)
-    df_u["cycle_start_ts"] = df_u["cycle_start_ts"].astype(str).str.strip()
+    u_records = call_with_retry(users_ws.get_all_records)
+    if not u_records:
+      df_u = pd.DataFrame(columns=USER_COLUMNS)
+    else:
+      df_u = pd.DataFrame(u_records)
+      for col in USER_COLUMNS:
+        if col not in df_u.columns:
+          if col in ["settled_payout", "debt_deducted"]:
+            df_u[col] = 0.0
+          elif col == "cycle_start_ts":
+            df_u[col] = ""
+          else:
+            df_u[col] = ""
+      df_u["username"] = df_u["username"].astype(str).str.strip()
+      df_u["display_name"] = df_u["display_name"].astype(str).str.strip()
+      df_u["pin"] = df_u["pin"].astype(str).str.strip()
+      df_u["base_credits"] = pd.to_numeric(
+          df_u["base_credits"], errors="coerce"
+      ).fillna(DEFAULT_CREDITS)
+      df_u["role"] = df_u["role"].astype(str).str.strip().str.lower()
+      df_u.loc[df_u["role"] == "", "role"] = "user"
+      df_u["settled_payout"] = pd.to_numeric(
+          df_u["settled_payout"], errors="coerce"
+      ).fillna(0.0)
+      df_u["debt_deducted"] = pd.to_numeric(
+          df_u["debt_deducted"], errors="coerce"
+      ).fillna(0.0)
+      df_u["cycle_start_ts"] = df_u["cycle_start_ts"].astype(str).str.strip()
 
-  b_records = bets_ws.get_all_records()
-  df_b = (
-      pd.DataFrame(b_records)
-      if b_records
-      else pd.DataFrame(columns=BET_COLUMNS)
-  )
-  for col in BET_COLUMNS:
-    if col not in df_b.columns:
-      df_b[col] = ""
+    b_records = call_with_retry(bets_ws.get_all_records)
+    df_b = (
+        pd.DataFrame(b_records)
+        if b_records
+        else pd.DataFrame(columns=BET_COLUMNS)
+    )
+    for col in BET_COLUMNS:
+      if col not in df_b.columns:
+        df_b[col] = ""
 
-  m_records = matches_ws.get_all_records()
-  if m_records:
-    df_m = pd.DataFrame(m_records)
-    df_m.columns = [str(c).strip() for c in df_m.columns]
-    for col in MATCH_COLUMNS:
-      if col not in df_m.columns:
-        df_m[col] = ""
-    df_m = df_m[MATCH_COLUMNS].fillna("")
-    df_m = df_m[
-        (df_m["home_team"].astype(str).str.strip() != "")
-        | (df_m["away_team"].astype(str).str.strip() != "")
-    ].reset_index(drop=True)
-  elif MATCHES_CSV_FILE.exists():
-    df_m = pd.read_csv(MATCHES_CSV_FILE, dtype=str).fillna("")
-    df_m.columns = [str(c).strip() for c in df_m.columns]
-    for col in MATCH_COLUMNS:
-      if col not in df_m.columns:
-        df_m[col] = ""
-    df_m = df_m[MATCH_COLUMNS]
-    df_m = df_m[
-        (df_m["home_team"].astype(str).str.strip() != "")
-        | (df_m["away_team"].astype(str).str.strip() != "")
-    ].reset_index(drop=True)
-  else:
-    df_m = pd.DataFrame(columns=MATCH_COLUMNS)
+    m_records = call_with_retry(matches_ws.get_all_records)
+    if m_records:
+      df_m = pd.DataFrame(m_records)
+      df_m.columns = [str(c).strip() for c in df_m.columns]
+      for col in MATCH_COLUMNS:
+        if col not in df_m.columns:
+          df_m[col] = ""
+      df_m = df_m[MATCH_COLUMNS].fillna("")
+      df_m = df_m[
+          (df_m["home_team"].astype(str).str.strip() != "")
+          | (df_m["away_team"].astype(str).str.strip() != "")
+      ].reset_index(drop=True)
+    elif MATCHES_CSV_FILE.exists():
+      df_m = pd.read_csv(MATCHES_CSV_FILE, dtype=str).fillna("")
+      df_m.columns = [str(c).strip() for c in df_m.columns]
+      for col in MATCH_COLUMNS:
+        if col not in df_m.columns:
+          df_m[col] = ""
+      df_m = df_m[MATCH_COLUMNS]
+      df_m = df_m[
+          (df_m["home_team"].astype(str).str.strip() != "")
+          | (df_m["away_team"].astype(str).str.strip() != "")
+      ].reset_index(drop=True)
+    else:
+      df_m = pd.DataFrame(columns=MATCH_COLUMNS)
 
   return df_u, df_b, df_m
 
 
 def append_bets_rows_safe(rows_to_insert):
-  _, _, bets_ws = get_worksheets_cached()
-  bets_ws.append_rows(rows_to_insert, value_input_option="USER_ENTERED")
+  with _SHEET_IO_LOCK:
+    _, _, bets_ws = get_worksheets_cached()
+    call_with_retry(
+        lambda: bets_ws.append_rows(
+            rows_to_insert, value_input_option="USER_ENTERED"
+        )
+    )
 
 
 def update_user_base_credit_safe(row_idx_in_sheet, new_base_val):
-  users_ws, _, _ = get_worksheets_cached()
-  users_ws.update_cell(row_idx_in_sheet, 4, int(new_base_val))
+  with _SHEET_IO_LOCK:
+    users_ws, _, _ = get_worksheets_cached()
+    call_with_retry(
+        lambda: users_ws.update_cell(row_idx_in_sheet, 4, int(new_base_val))
+    )
 
 
 def get_csv_mtime():
@@ -1018,9 +1068,14 @@ def save_matches_everywhere(df_matches):
   except OSError:
     pass
   rows_to_write = [MATCH_COLUMNS] + clean_df.values.tolist()
-  _, matches_ws, _ = get_worksheets_cached()
-  matches_ws.clear()
-  matches_ws.update("A1", rows_to_write, value_input_option="USER_ENTERED")
+  with _SHEET_IO_LOCK:
+    _, matches_ws, _ = get_worksheets_cached()
+    call_with_retry(matches_ws.clear)
+    call_with_retry(
+        lambda: matches_ws.update(
+            "A1", rows_to_write, value_input_option="USER_ENTERED"
+        )
+    )
 
 
 def settle_selected_users_keep_history(
@@ -1036,7 +1091,6 @@ def settle_selected_users_keep_history(
   if not target_set:
     return 0
 
-  users_ws, _, _ = get_worksheets_cached()
   now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
   cleared_count = 0
 
@@ -1091,11 +1145,15 @@ def settle_selected_users_keep_history(
       ])
 
   if rows_to_update:
-    users_ws.update(
-        f"A2:H{len(rows_to_update) + 1}",
-        rows_to_update,
-        value_input_option="USER_ENTERED",
-    )
+    with _SHEET_IO_LOCK:
+      users_ws, _, _ = get_worksheets_cached()
+      call_with_retry(
+          lambda: users_ws.update(
+              f"A2:H{len(rows_to_update) + 1}",
+              rows_to_update,
+              value_input_option="USER_ENTERED",
+          )
+      )
 
   return cleared_count
 
@@ -1564,7 +1622,11 @@ def build_grouped_bet_history(
       in_window = False
     if before_dt is not None and slip_dt is not None and slip_dt >= before_dt:
       in_window = False
-    if cutoff_days_dt is not None and slip_dt is not None and slip_dt < cutoff_days_dt:
+    if (
+        cutoff_days_dt is not None
+        and slip_dt is not None
+        and slip_dt < cutoff_days_dt
+    ):
       in_window = False
 
     if in_window:
@@ -1632,8 +1694,6 @@ def render_slips_dataframe(df_slips):
 
 
 def recalculate_users_from_matches(df_matches, df_bets, df_users):
-  users_ws, _, bets_ws = get_worksheets_cached()
-
   match_lookup = {}
   if (
       df_matches is not None
@@ -1670,8 +1730,14 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
     rows_bets_write = (
         [BET_COLUMNS] + updated_bets[BET_COLUMNS].fillna("").values.tolist()
     )
-    bets_ws.clear()
-    bets_ws.update("A1", rows_bets_write, value_input_option="USER_ENTERED")
+    with _SHEET_IO_LOCK:
+      _, _, bets_ws = get_worksheets_cached()
+      call_with_retry(bets_ws.clear)
+      call_with_retry(
+          lambda: bets_ws.update(
+              "A1", rows_bets_write, value_input_option="USER_ENTERED"
+          )
+      )
 
   users_out_df = df_users.copy()
   col6_updates = []
@@ -1694,11 +1760,15 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
     col6_updates.append([new_settled])
 
   if col6_updates:
-    users_ws.update(
-        f"F2:F{len(col6_updates) + 1}",
-        col6_updates,
-        value_input_option="USER_ENTERED",
-    )
+    with _SHEET_IO_LOCK:
+      users_ws, _, _ = get_worksheets_cached()
+      call_with_retry(
+          lambda: users_ws.update(
+              f"F2:F{len(col6_updates) + 1}",
+              col6_updates,
+              value_input_option="USER_ENTERED",
+          )
+      )
 
   return users_out_df, updated_bets
 
