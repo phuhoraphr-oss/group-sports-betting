@@ -433,34 +433,34 @@ TEAM_ALIASES = {
     "ไบเออร์เลเวอร์คูเซ่น": ["bayer leverkusen", "leverkusen"],
     "ไบเออร์ เลเวอร์คูเซ่น": ["bayer leverkusen", "leverkusen"],
     "แอร์เบ ไลป์ซิก": ["rb leipzig", "leipzig"],
-    "โบคุ่ม": ["bochum", "vfl bochum"],
+    "โบคุ่ม": ["bochum", "vfl bochum", "vfl bochum 1848"],
     "เอาส์บวร์ก": ["augsburg", "fc augsburg"],
     "ไอน์ทรัค แฟรงค์เฟิร์ต": ["eintracht frankfurt", "frankfurt"],
-    "โบรุสเซีย ดอร์ทมุนด์": ["borussia dortmund", "dortmund"],
+    "โบรุสเซีย ดอร์ทมุนด์": ["borussia dortmund", "dortmund", "bvb"],
     "บาเยิร์น มิวนิค": ["bayern munich", "bayern münchen"],
-    "เอดี้ เซวต้า": ["ceuta", "ad ceuta"],
-    "คาดิส": ["cadiz", "cádiz"],
+    "เอดี้ เซวต้า": ["ceuta", "ad ceuta", "ad ceuta fc"],
+    "คาดิส": ["cadiz", "cádiz", "cadiz cf", "cádiz cf"],
     "คลับ ปอร์ตูเกเลเต": ["portugalete", "club portugalete"],
-    "ลา คอรุญญ่า": ["deportivo la coruna", "deportivo la coruña", "la coruna"],
+    "ลา คอรุญญ่า": ["deportivo la coruna", "deportivo la coruña", "la coruna", "deportivo"],
     "ซันต์ อันเดรว": ["sant andreu", "ue sant andreu"],
     "เออิบาร์": ["eibar", "sd eibar"],
     "ซีดี เอลเดนเซ่": ["eldense", "cd eldense"],
     "เตเนริเฟ่": ["tenerife", "cd tenerife"],
-    "เซอเบเดย์": ["sabadell", "ce sabadell"],
-    "สปอร์ตติ้ง กิฆอน": ["sporting gijon", "sporting gijón", "gijon"],
+    "เซอเบเดย์": ["sabadell", "ce sabadell", "ce sabadell fc"],
+    "สปอร์ตติ้ง กิฆอน": ["sporting gijon", "sporting gijón", "gijon", "real sporting"],
     "มิรานเดส": ["mirandes", "mirandés", "cd mirandes"],
     "เลกาเนส": ["leganes", "leganés", "cd leganes"],
-    "คูลทูรัล เลโอเนซ่า": ["cultural leonesa"],
-    "คาสเตอรอน": ["castellon", "castellón", "cd castellon"],
+    "คูลทูรัล เลโอเนซ่า": ["cultural leonesa", "cultural y deportiva leonesa"],
+    "คาสเตอรอน": ["castellon", "castellón", "cd castellon", "cd castellón"],
     "ซาโมร่า ซีเอฟ": ["zamora", "zamora cf"],
-    "บายาโดลิด": ["valladolid", "real valladolid"],
+    "บายาโดลิด": ["valladolid", "real valladolid", "real valladolid cf"],
     "อัลเมเรีย": ["almeria", "almería", "ud almeria"],
     "กรานาดา": ["granada", "granada cf"],
     "อโรซ่า เอสซี": ["arosa", "arosa sc"],
-    "เซลต้า บีโก้": ["celta vigo", "rc celta"],
-    "ราโย มาซคาดอนดา": ["rayo majadahonda", "majadahonda"],
+    "เซลต้า บีโก้": ["celta vigo", "rc celta", "celta"],
+    "ราโย มาซคาดอนดา": ["rayo majadahonda", "majadahonda", "cf rayo majadahonda"],
     "มายอร์ก้า": ["mallorca", "rcd mallorca"],
-    "เซสต้าโอ": ["sestao", "sestao river"],
+    "เซสต้าโอ": ["sestao", "sestao river", "sestao river club"],
     "บียาร์เรอัล": ["villarreal", "villarreal cf"],
     "เรอัล มาดริด": ["real madrid"],
     "เรอัลมาดริด": ["real madrid"],
@@ -518,6 +518,7 @@ COMMON_CLUB_STOPWORDS = {
     "las",
     "los",
     "el",
+    "y",
     "ทีม",
     "สโมสร",
 }
@@ -885,7 +886,11 @@ def core_team_name(name):
   norm = normalize_team_name(name)
   if not norm:
     return ""
-  tokens = [t for t in norm.split(" ") if t and t not in COMMON_CLUB_STOPWORDS]
+  tokens = [
+      t
+      for t in norm.split(" ")
+      if t and t not in COMMON_CLUB_STOPWORDS and not re.match(r"^\d{3,4}$", t)
+  ]
   return " ".join(tokens).strip()
 
 
@@ -915,7 +920,9 @@ def team_matches_api(local_team, api_team):
         al_norm == api_norm or al_norm in api_norm or api_norm in al_norm
     ):
       return True
-    if al_core and api_core and (al_core == api_core or al_core in api_core):
+    if al_core and api_core and (
+        al_core == api_core or al_core in api_core or api_core in al_core
+    ):
       return True
   return False
 
@@ -1535,7 +1542,7 @@ try:
                 "total_events": ev_total,
                 "matched": m_cnt,
                 "unmatched": unmatched_list,
-                "samples": api_samples[:50],
+                "samples": api_samples[:120],
             }
             st.cache_data.clear()
             st.session_state.data_cache_buster += 1
@@ -1578,7 +1585,13 @@ try:
               f"ดูรายชื่อคู่ที่ API คืนมา ({dbg['total_events']} คู่ ในช่วง {dbg['range']})",
               expanded=False,
           ):
-            st.write("\n".join(f"- {x}" for x in dbg["samples"]))
+            kw = st.text_input("ค้นหาชื่อทีมในรายการ API", key="api_search_kw")
+            filtered_samples = (
+                [s for s in dbg["samples"] if kw.strip().lower() in s.lower()]
+                if kw.strip()
+                else dbg["samples"]
+            )
+            st.write("\n".join(f"- {x}" for x in filtered_samples))
 
       credit_records = []
       for _, u_r in df_users.iterrows():
