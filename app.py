@@ -404,6 +404,8 @@ BET_COLUMNS = [
     "match_id",
     "choice",
     "stake",
+    "match_title",
+    "settled_result",
 ]
 
 TEAM_ALIASES = {
@@ -420,65 +422,39 @@ TEAM_ALIASES = {
     "คริสตัลพาเลซ": ["crystal palace"],
     "สเปอร์ส": ["tottenham", "tottenham hotspur"],
     "ท็อตแนม ฮ็อทสเปอร์": ["tottenham", "tottenham hotspur"],
+    "ท็อตแนมฮ็อทสเปอร์": ["tottenham", "tottenham hotspur"],
+    "ฟูแล่ม": ["fulham"],
+    "เซบีย่า": ["sevilla"],
+    "เกตาเฟ่": ["getafe"],
+    "มาลาก้า CF": ["malaga", "málaga"],
+    "บาเลนเซีย": ["valencia"],
+    "เรอัลซาราโกซา": ["real zaragoza", "zaragoza"],
+    "บูร์โกส CF": ["burgos", "burgos cf"],
+    "โอซาซูน่า": ["osasuna"],
+    "ยูเวนตุส": ["juventus"],
+    "ซาสซูโอโล่": ["sassuolo"],
+    "ริเยก้า": ["rijeka", "hnk rijeka"],
+    "ดินาโม ซาเกร็บ": ["dinamo zagreb", "gnk dinamo zagreb"],
+    "เอ็มเมน": ["emmen", "fc emmen"],
+    "อูเทร็คท์": ["utrecht", "fc utrecht"],
+    "อาแจ็กซ์": ["ajax", "afc ajax"],
+    "เดน บอสช์": ["den bosch", "fc den bosch"],
+    "ลิงบี้": ["lyngby", "lyngby bk"],
+    "นอร์ดเจลแลนด์": ["nordsjaelland", "fc nordsjaelland"],
     "นิวคาสเซิล": ["newcastle", "newcastle united"],
-    "นิวคาสเซิลยูไนเต็ด": ["newcastle", "newcastle united"],
-    "นิวคาสเซิล ยูไนเต็ด": ["newcastle", "newcastle united"],
     "แอสตัน วิลล่า": ["aston villa"],
-    "แอสตันวิลล่า": ["aston villa"],
     "ซันเดอร์แลนด์": ["sunderland"],
     "บอร์นมัธ": ["bournemouth", "afc bournemouth"],
-    "ไบรท์ตัน": ["brighton", "brighton & hove albion", "brighton and hove albion"],
+    "ไบรท์ตัน": ["brighton", "brighton & hove albion"],
     "เบรนท์ฟอร์ด": ["brentford"],
     "ลีดส์ ยูไนเต็ด": ["leeds united", "leeds"],
-    "ลีดส์ยูไนเต็ด": ["leeds united", "leeds"],
-    "ฮัลล์ ซิตี้": ["hull city", "hull"],
-    "ฮัลล์ ซิตี๊": ["hull city", "hull"],
     "น็อตติงแฮม ฟอเรสต์": ["nottingham forest", "nottm forest"],
-    "นอตติงแฮมฟอเรสต์": ["nottingham forest", "nottm forest"],
     "เวสต์แฮม": ["west ham", "west ham united"],
-    "ไกเซอร์สเลาเทิร์น": ["kaiserslautern", "1. fc kaiserslautern"],
-    "ไฟร์บวร์ก": ["freiburg", "sc freiburg"],
-    "ไบเออร์เลเวอร์คูเซ่น": ["bayer leverkusen", "leverkusen"],
-    "ไบเออร์ เลเวอร์คูเซ่น": ["bayer leverkusen", "leverkusen"],
-    "แอร์เบ ไลป์ซิก": ["rb leipzig", "leipzig"],
-    "โบคุ่ม": ["bochum", "vfl bochum", "vfl bochum 1848"],
-    "เอาส์บวร์ก": ["augsburg", "fc augsburg"],
-    "ไอน์ทรัค แฟรงค์เฟิร์ต": ["eintracht frankfurt", "frankfurt"],
-    "โบรุสเซีย ดอร์ทมุนด์": ["borussia dortmund", "dortmund", "bvb"],
-    "บาเยิร์น มิวนิค": ["bayern munich", "bayern münchen"],
-    "เอดี้ เซวต้า": ["ceuta", "ad ceuta", "ad ceuta fc"],
-    "คาดิส": ["cadiz", "cádiz", "cadiz cf", "cádiz cf"],
-    "คลับ ปอร์ตูเกเลเต": ["portugalete", "club portugalete"],
-    "ลา คอรุญญ่า": ["deportivo la coruna", "deportivo la coruña", "la coruna", "deportivo"],
-    "ซันต์ อันเดรว": ["sant andreu", "ue sant andreu"],
-    "เออิบาร์": ["eibar", "sd eibar"],
-    "ซีดี เอลเดนเซ่": ["eldense", "cd eldense"],
-    "เตเนริเฟ่": ["tenerife", "cd tenerife"],
-    "เซอเบเดย์": ["sabadell", "ce sabadell", "ce sabadell fc"],
-    "สปอร์ตติ้ง กิฆอน": ["sporting gijon", "sporting gijón", "gijon", "real sporting"],
-    "มิรานเดส": ["mirandes", "mirandés", "cd mirandes"],
-    "เลกาเนส": ["leganes", "leganés", "cd leganes"],
-    "คูลทูรัล เลโอเนซ่า": ["cultural leonesa", "cultural y deportiva leonesa"],
-    "คาสเตอรอน": ["castellon", "castellón", "cd castellon", "cd castellón"],
-    "ซาโมร่า ซีเอฟ": ["zamora", "zamora cf"],
-    "บายาโดลิด": ["valladolid", "real valladolid", "real valladolid cf"],
-    "อัลเมเรีย": ["almeria", "almería", "ud almeria"],
-    "กรานาดา": ["granada", "granada cf"],
-    "อโรซ่า เอสซี": ["arosa", "arosa sc"],
-    "เซลต้า บีโก้": ["celta vigo", "rc celta", "celta"],
-    "ราโย มาซคาดอนดา": ["rayo majadahonda", "majadahonda", "cf rayo majadahonda"],
-    "มายอร์ก้า": ["mallorca", "rcd mallorca"],
-    "เซสต้าโอ": ["sestao", "sestao river", "sestao river club"],
-    "บียาร์เรอัล": ["villarreal", "villarreal cf"],
     "เรอัล มาดริด": ["real madrid"],
-    "เรอัลมาดริด": ["real madrid"],
-    "เรอัล โซเซียดาด": ["real sociedad"],
     "บาร์เซโลน่า": ["barcelona", "fc barcelona"],
-    "บาร์เซโลนา": ["barcelona", "fc barcelona"],
     "แอตเลติโก้ มาดริด": ["atletico madrid", "atlético madrid"],
     "อินเตอร์ มิลาน": ["inter", "internazionale"],
     "เอซี มิลาน": ["ac milan", "milan"],
-    "ยูเวนตุส": ["juventus"],
     "นาโปลี": ["napoli"],
     "เปแอสเช": ["psg", "paris saint-germain", "paris sg"],
 }
@@ -557,7 +533,6 @@ def clean_choice_display(choice_text):
 
 
 def format_choice_with_water(choice_text):
-  """แปลงตัวเลือกให้มีคำว่า 'น้ำ' คั่นก่อนค่าน้ำ เช่น ทีมเยือน -1.0  น้ำ 1.8"""
   cleaned = clean_choice_display(choice_text)
   if not cleaned:
     return ""
@@ -591,7 +566,6 @@ def parse_stake_number(val):
 
 
 def parse_line_number(line_str):
-  """แปลงสตริงราคาต่อรองหรือสกอร์สูงต่ำ เช่น +1.0, -1.0, 0.5/1, 2.5 เป็นตัวเลข"""
   s = str(line_str or "").strip()
   if not s:
     return None
@@ -776,7 +750,9 @@ def clear_all_bets_and_reset_settled():
   u_records = users_ws.get_all_records()
   if u_records:
     col6_vals = [[0] for _ in u_records]
-    users_ws.update(f"F2:F{len(u_records) + 1}", col6_vals, value_input_option="USER_ENTERED")
+    users_ws.update(
+        f"F2:F{len(u_records) + 1}", col6_vals, value_input_option="USER_ENTERED"
+    )
 
 
 @st.cache_data(ttl=15, show_spinner=False)
@@ -810,6 +786,9 @@ def fetch_cached_users_and_bets(cache_buster=0):
       if b_records
       else pd.DataFrame(columns=BET_COLUMNS)
   )
+  for col in BET_COLUMNS:
+    if col not in df_b.columns:
+      df_b[col] = ""
   return df_u, df_b
 
 
@@ -860,6 +839,9 @@ def load_matches_cached(csv_mtime, fallback_buster=0):
 def append_bets_rows_safe(rows_to_insert):
   try:
     _, _, bets_ws = get_worksheets_fresh()
+    header = bets_ws.row_values(1)
+    if len(header) < len(BET_COLUMNS):
+      bets_ws.update("A1:G1", [BET_COLUMNS], value_input_option="USER_ENTERED")
     bets_ws.append_rows(rows_to_insert, value_input_option="USER_ENTERED")
   except Exception:
     sh = get_spreadsheet(fresh=True)
@@ -1021,19 +1003,16 @@ def calc_leg_multiplier(odds_val, outcome_code):
   return odds
 
 
-def evaluate_match_leg(match_row, choice_text):
-  """คืนค่า (status_code, short_result_label, score_str, multiplier)"""
-  if match_row is None:
-    return "PENDING", "รอผล", "", extract_odds_from_choice(choice_text)
-
-  raw_res = str(match_row.get("result", "")).strip()
-  if not raw_res or raw_res == "-":
+def evaluate_raw_result_string(raw_res, choice_text):
+  """ประเมินผลจากสตริงผลบอล (เช่น 'FT 2-1', '2-1', 'W', 'L')"""
+  res_str = str(raw_res or "").strip()
+  if not res_str or res_str == "-":
     return "PENDING", "รอผล", "", extract_odds_from_choice(choice_text)
 
   odds = extract_odds_from_choice(choice_text)
-  upper_res = raw_res.upper()
+  upper_res = res_str.upper()
 
-  score_match = re.search(r"(\d+)\s*[-:]\s*(\d+)", raw_res)
+  score_match = re.search(r"(\d+)\s*[-:]\s*(\d+)", res_str)
   score_str = (
       f"{int(score_match.group(1))}-{int(score_match.group(2))}"
       if score_match
@@ -1130,7 +1109,6 @@ def render_pick_cell(
     is_disabled,
     on_click_fn,
 ):
-  """แสดงปุ่มเดียว: กดครั้งแรกเป็นการเลือก (สีเหลือง) กดซ้ำอีกครั้งเป็นการยกเลิก"""
   if container.button(
       btn_text,
       key=key,
@@ -1175,6 +1153,8 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
   df["player_str"] = df["player_name"].astype(str).str.strip()
   df["match_id_str"] = df.get("match_id", "").astype(str).str.strip()
   df["choice_str"] = df.get("choice", "").astype(str).str.strip()
+  df["saved_title_str"] = df.get("match_title", "").astype(str).str.strip()
+  df["saved_res_str"] = df.get("settled_result", "").astype(str).str.strip()
 
   stake_col_name = None
   for col in df.columns:
@@ -1228,20 +1208,37 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
       leg_odds = extract_odds_from_choice(clean_choice)
       initial_mult *= leg_odds
 
+      saved_title = item["saved_title_str"]
+      saved_res = item["saved_res_str"]
+
       m_row = match_lookup.get(mid)
-      match_title = ""
+      board_title = ""
+      board_res = ""
       if m_row is not None:
         ht = strip_stars_and_spaces(m_row.get("home_team", ""))
         at = strip_stars_and_spaces(m_row.get("away_team", ""))
         if ht or at:
-          match_title = f"{ht} vs {at}"
+          board_title = f"{ht} vs {at}"
+        board_res = str(m_row.get("result", "")).strip()
 
-      st_code, st_th, score_str, leg_mult = evaluate_match_leg(
-          m_row, clean_choice
+      # หากเคยล็อกผลไว้แล้วในบิล ให้ยึดผลที่ล็อกไว้เพื่อไม่ให้หายเมื่อเปลี่ยนคู่แข่งขันวันใหม่
+      if saved_res and saved_res != "-":
+        effective_title = saved_title or board_title
+        effective_res = saved_res
+      else:
+        effective_title = saved_title or board_title
+        # ถ้าบิลมี saved_title และไม่ตรงกับคู่ใหม่ที่เลข match_id ชนกัน ให้ถือว่าคู่เก่าถูกลบไปแล้ว
+        if saved_title and board_title and saved_title != board_title:
+          effective_res = ""
+        else:
+          effective_res = board_res
+
+      st_code, st_th, score_str, leg_mult = evaluate_raw_result_string(
+          effective_res, clean_choice
       )
       label_prefix = (
-          f"{match_title} — {formatted_choice}"
-          if match_title
+          f"{effective_title} — {formatted_choice}"
+          if effective_title
           else formatted_choice
       )
       score_tag = f" [สกอร์ {score_str}]" if score_str else ""
@@ -1331,13 +1328,54 @@ def render_slips_dataframe(df_slips):
 
 
 def recalculate_users_from_matches(df_matches, df_bets, df_users):
-  """คำนวณผลบิลและเครดิตจากสกอร์ใน df_matches โดยไม่เขียนทับคอลัมน์ result"""
+  """ล็อกผลจากชีต matches ลงในแถวบิลที่ออกผลแล้ว และอัปเดตยอด settled_payout ในชีต users"""
+  users_ws, _, bets_ws = get_worksheets_fresh()
+
+  match_lookup = {}
+  if (
+      df_matches is not None
+      and not df_matches.empty
+      and "match_id" in df_matches.columns
+  ):
+    for _, m_r in df_matches.iterrows():
+      mid = str(m_r.get("match_id", "")).strip()
+      if mid:
+        match_lookup[mid] = m_r
+
+  updated_bets = df_bets.copy()
+  if not updated_bets.empty:
+    for col in BET_COLUMNS:
+      if col not in updated_bets.columns:
+        updated_bets[col] = ""
+
+    for b_idx, b_r in updated_bets.iterrows():
+      saved_res = str(b_r.get("settled_result", "")).strip()
+      if saved_res and saved_res != "-":
+        continue
+      mid = str(b_r.get("match_id", "")).strip()
+      saved_title = str(b_r.get("match_title", "")).strip()
+      m_row = match_lookup.get(mid)
+      if m_row is not None:
+        ht = strip_stars_and_spaces(m_row.get("home_team", ""))
+        at = strip_stars_and_spaces(m_row.get("away_team", ""))
+        board_title = f"{ht} vs {at}" if (ht or at) else ""
+        board_res = str(m_row.get("result", "")).strip()
+        if saved_title and board_title and saved_title != board_title:
+          continue
+        if not saved_title and board_title:
+          updated_bets.at[b_idx, "match_title"] = board_title
+        if board_res and board_res != "-":
+          updated_bets.at[b_idx, "settled_result"] = board_res
+
+    rows_bets_write = [BET_COLUMNS] + updated_bets[BET_COLUMNS].fillna("").values.tolist()
+    bets_ws.clear()
+    bets_ws.update("A1", rows_bets_write, value_input_option="USER_ENTERED")
+
   _, _, settled_by_player = build_grouped_bet_history(
-      df_bets, df_matches, filter_player=None
+      updated_bets, df_matches, filter_player=None
   )
 
   users_out_df = df_users.copy()
-  users_ws, _, _ = get_worksheets_fresh()
   col6_updates = []
   for u_idx, u_r in users_out_df.iterrows():
     u_disp = norm_key(u_r.get("display_name", ""))
@@ -1360,7 +1398,7 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
         value_input_option="USER_ENTERED",
     )
 
-  return users_out_df
+  return users_out_df, updated_bets
 
 
 def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
@@ -1431,12 +1469,13 @@ def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
       unmatched_teams.append(f"{h_local} vs {a_local}")
 
   save_matches_everywhere(updated_df)
-  users_out_df = recalculate_users_from_matches(
+  users_out_df, updated_bets = recalculate_users_from_matches(
       updated_df, df_bets, df_users
   )
   return (
       updated_df,
       users_out_df,
+      updated_bets,
       matched_count,
       len(api_events),
       from_str,
@@ -1584,6 +1623,7 @@ try:
             (
                 df_matches,
                 df_users,
+                df_bets,
                 m_cnt,
                 ev_total,
                 f_d,
@@ -1616,7 +1656,7 @@ try:
         ):
           try:
             fresh_matches = load_matches_from_sheet_df()
-            df_users = recalculate_users_from_matches(
+            df_users, df_bets = recalculate_users_from_matches(
                 fresh_matches, df_bets, df_users
             )
             st.cache_data.clear()
@@ -1748,7 +1788,7 @@ try:
         """
         <div class="brand-header">
             <div class="brand-logo-box">⚽</div>
-            <div class="brand-title">พรีเมียร์ลีกอังกฤษ</div>
+            <div class="brand-title">รายการแข่งขันฟุตบอล</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -1932,7 +1972,6 @@ try:
                 ),
             )
 
-            # เส้นปิดท้ายแต่ละคู่แบบใหญ่ เข้ม ยาวเต็มกรอบ
             st.markdown(
                 '<div class="match-end-divider"></div>', unsafe_allow_html=True
             )
@@ -2012,6 +2051,8 @@ try:
               p_info["match_id"],
               choice_with_tag,
               row_stake,
+              p_info.get("match_label", ""),
+              "",
           ])
           choice_water = format_choice_with_water(
               p_info.get("display_choice", "")
