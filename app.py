@@ -532,6 +532,10 @@ COMMON_CLUB_STOPWORDS = {
 }
 
 
+def norm_key(val):
+  return re.sub(r"\s+", " ", str(val or "").strip()).lower()
+
+
 def strip_stars_and_spaces(text_val):
   cleaned = re.sub(r"\*+", "", str(text_val or ""))
   return re.sub(r"\s+", " ", cleaned).strip()
@@ -665,7 +669,7 @@ def show_bet_success_dialog(receipt):
           </div>
           <div class="receipt-meta-row">
               <span class="receipt-meta-label">จำนวนเครดิตคงเหลือ</span>
-              <span class="receipt-meta-val">{int(receipt['remaining_credits']):,} เครดิต</span>
+              <span class="receipt-meta-val">{float(receipt['remaining_credits']):,.2f} เครดิต</span>
           </div>
           <div class="receipt-meta-row">
               <span class="receipt-meta-label">จำนวนเครดิตที่ลง</span>
@@ -771,8 +775,8 @@ def clear_all_bets_and_reset_settled():
 
   u_records = users_ws.get_all_records()
   if u_records:
-    for idx_u in range(len(u_records)):
-      users_ws.update_cell(idx_u + 2, 6, 0)
+    col6_vals = [[0] for _ in u_records]
+    users_ws.update(f"F2:F{len(u_records) + 1}", col6_vals, value_input_option="USER_ENTERED")
 
 
 @st.cache_data(ttl=15, show_spinner=False)
@@ -1153,7 +1157,7 @@ def format_stake_display(val):
 
 def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
   if bets_df.empty or "player_name" not in bets_df.columns:
-    return pd.DataFrame(), {}
+    return pd.DataFrame(), {}, {}
 
   match_lookup = {}
   if (
@@ -1186,18 +1190,20 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
     c_str = row["choice_str"]
     slip_m = re.search(r"\[SLIP_([^\]]+)\]", c_str)
     if slip_m:
-      return f"{row['player_str']}__{slip_m.group(1)}"
+      return f"{norm_key(row['player_str'])}__{slip_m.group(1)}"
     if row["timestamp_str"]:
-      return f"{row['player_str']}__{row['timestamp_str']}"
-    return f"{row['player_str']}__row_{row.name}"
+      return f"{norm_key(row['player_str'])}__{row['timestamp_str']}"
+    return f"{norm_key(row['player_str'])}__row_{row.name}"
 
   df["slip_group"] = df.apply(extract_slip_key, axis=1)
 
   summary_rows = []
   used_credits_by_player = {}
+  settled_payout_by_player = {}
 
   for _, grp in df.groupby("slip_group", sort=False):
     player = grp["player_str"].iloc[0]
+    p_key = norm_key(player)
     ts = grp["timestamp_str"].iloc[0]
     team_count = len(grp)
 
@@ -1205,12 +1211,9 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
     non_zero_stakes = [x for x in stakes_list if x > 0]
     slip_stake = float(non_zero_stakes[0]) if non_zero_stakes else 0.0
 
-    used_credits_by_player[player] = (
-        used_credits_by_player.get(player, 0.0) + slip_stake
+    used_credits_by_player[p_key] = (
+        used_credits_by_player.get(p_key, 0.0) + slip_stake
     )
-
-    if filter_player and player.strip() != str(filter_player).strip():
-      continue
 
     pick_parts = []
     initial_mult = 1.0
@@ -1264,15 +1267,24 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
     elif any_full_loss:
       slip_result_text = "แพ้"
       actual_payout_text = "0.00"
+      settled_payout_by_player[p_key] = (
+          settled_payout_by_player.get(p_key, 0.0) + 0.0
+      )
     else:
       actual_payout = slip_stake * actual_mult
       actual_payout_text = f"{actual_payout:,.2f}"
+      settled_payout_by_player[p_key] = (
+          settled_payout_by_player.get(p_key, 0.0) + actual_payout
+      )
       if actual_payout > slip_stake + 1e-6:
         slip_result_text = "ชนะ"
       elif abs(actual_payout - slip_stake) <= 1e-6:
         slip_result_text = "เสมอ / คืนทุน"
       else:
         slip_result_text = "เสียครึ่ง / รับบางส่วน"
+
+    if filter_player and norm_key(player) != norm_key(filter_player):
+      continue
 
     summary_rows.append({
         "เวลา": ts,
@@ -1286,7 +1298,11 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
         "ยอดรับจริง": actual_payout_text,
     })
 
-  return pd.DataFrame(summary_rows), used_credits_by_player
+  return (
+      pd.DataFrame(summary_rows),
+      used_credits_by_player,
+      settled_payout_by_player,
+  )
 
 
 def render_slips_dataframe(df_slips):
@@ -1316,30 +1332,33 @@ def render_slips_dataframe(df_slips):
 
 def recalculate_users_from_matches(df_matches, df_bets, df_users):
   """คำนวณผลบิลและเครดิตจากสกอร์ใน df_matches โดยไม่เขียนทับคอลัมน์ result"""
-  df_slips, _ = build_grouped_bet_history(
+  _, _, settled_by_player = build_grouped_bet_history(
       df_bets, df_matches, filter_player=None
   )
-  settled_by_player = {}
-  if not df_slips.empty:
-    for _, s_r in df_slips.iterrows():
-      if str(s_r.get("สถานะผล", "")) != "รอผลครบ":
-        payout_str = (
-            str(s_r.get("ยอดรับจริง", "0")).replace(",", "").strip()
-        )
-        try:
-          p_val = float(payout_str)
-        except ValueError:
-          p_val = 0.0
-        p_name = str(s_r.get("ผู้แทง", "")).strip()
-        settled_by_player[p_name] = settled_by_player.get(p_name, 0.0) + p_val
 
   users_out_df = df_users.copy()
   users_ws, _, _ = get_worksheets_fresh()
+  col6_updates = []
   for u_idx, u_r in users_out_df.iterrows():
-    u_disp = str(u_r.get("display_name", "")).strip()
-    new_settled = round(float(settled_by_player.get(u_disp, 0.0)), 2)
+    u_disp = norm_key(u_r.get("display_name", ""))
+    u_name = norm_key(u_r.get("username", ""))
+    val_disp = settled_by_player.get(u_disp)
+    val_user = settled_by_player.get(u_name)
+    raw_settled = (
+        val_disp
+        if val_disp is not None
+        else (val_user if val_user is not None else 0.0)
+    )
+    new_settled = round(float(raw_settled), 2)
     users_out_df.at[u_idx, "settled_payout"] = new_settled
-    users_ws.update_cell(u_idx + 2, 6, new_settled)
+    col6_updates.append([new_settled])
+
+  if col6_updates:
+    users_ws.update(
+        f"F2:F{len(col6_updates) + 1}",
+        col6_updates,
+        value_input_option="USER_ENTERED",
+    )
 
   return users_out_df
 
@@ -1495,9 +1514,10 @@ try:
 
   current_user = st.session_state.logged_in_user
   active_player_name = current_user["display_name"]
+  active_player_key = norm_key(active_player_name)
   is_admin = current_user.get("role") == "admin"
 
-  _, all_used_credits = build_grouped_bet_history(
+  _, all_used_credits, all_settled_payouts = build_grouped_bet_history(
       df_bets, df_matches, filter_player=None
   )
 
@@ -1507,14 +1527,29 @@ try:
       if not user_row_latest.empty
       else float(current_user.get("base_credits", DEFAULT_CREDITS))
   )
-  settled_by_me = (
-      float(user_row_latest.iloc[0]["settled_payout"])
-      if not user_row_latest.empty
-      else 0.0
+  settled_by_me = float(
+      all_settled_payouts.get(
+          active_player_key,
+          all_settled_payouts.get(
+              norm_key(current_user["username"]),
+              float(user_row_latest.iloc[0]["settled_payout"])
+              if not user_row_latest.empty
+              else 0.0,
+          ),
+      )
   )
-  used_by_me = float(all_used_credits.get(active_player_name, 0.0))
-  remaining_credits = max(
-      0, int(round(base_credits_current - used_by_me + settled_by_me))
+  used_by_me = float(
+      all_used_credits.get(
+          active_player_key,
+          all_used_credits.get(norm_key(current_user["username"]), 0.0),
+      )
+  )
+  remaining_credits_exact = base_credits_current - used_by_me + settled_by_me
+  remaining_credits = max(0.0, round(remaining_credits_exact, 2))
+  remaining_credits_display = (
+      f"{int(round(remaining_credits)):,}"
+      if abs(remaining_credits - round(remaining_credits)) < 1e-6
+      else f"{remaining_credits:,.2f}"
   )
 
   top_l, top_m, top_r = st.columns([4, 1, 1])
@@ -1529,7 +1564,7 @@ try:
     st.rerun()
 
   st.markdown(
-      f'<div class="credit-plain-text">เครดิตคงเหลือ: {remaining_credits:,} เครดิต</div>',
+      f'<div class="credit-plain-text">เครดิตคงเหลือ: {remaining_credits_display} เครดิต</div>',
       unsafe_allow_html=True,
   )
 
@@ -1637,10 +1672,23 @@ try:
       credit_records = []
       for _, u_r in df_users.iterrows():
         u_disp = u_r["display_name"] or u_r["username"]
+        u_disp_k = norm_key(u_disp)
+        u_user_k = norm_key(u_r["username"])
         u_base = float(u_r["base_credits"])
-        u_settled = float(u_r.get("settled_payout", 0.0))
-        u_used = float(all_used_credits.get(u_disp, 0.0))
-        u_rem = u_base - u_used + u_settled
+        u_settled = float(
+            all_settled_payouts.get(
+                u_disp_k,
+                all_settled_payouts.get(
+                    u_user_k, float(u_r.get("settled_payout", 0.0))
+                ),
+            )
+        )
+        u_used = float(
+            all_used_credits.get(
+                u_disp_k, all_used_credits.get(u_user_k, 0.0)
+            )
+        )
+        u_rem = round(u_base - u_used + u_settled, 2)
         credit_records.append({
             "username": u_r["username"],
             "ชื่อสมาชิก": u_disp,
@@ -1648,7 +1696,7 @@ try:
             "เครดิตตั้งต้น": int(round(u_base)),
             "เครดิตใช้ไป": int(round(u_used)),
             "ยอดรับที่สรุปผลแล้ว": round(u_settled, 2),
-            "เครดิตคงเหลือ": round(u_rem, 2),
+            "เครดิตคงเหลือ": u_rem,
         })
       st.markdown("**ตารางเครดิตรายบุคคลทั้งหมด**")
       st.dataframe(
@@ -1685,7 +1733,7 @@ try:
           st.rerun()
 
       st.markdown("**รายการที่ทุกคนแทงไปแล้ว + ผลจากชีต/API**")
-      df_all_slips, _ = build_grouped_bet_history(
+      df_all_slips, _, _ = build_grouped_bet_history(
           df_bets, df_matches, filter_player=None
       )
       if df_all_slips.empty:
@@ -1941,7 +1989,7 @@ try:
         st.session_state.selected_picks_by_match = {}
         st.rerun()
 
-      can_submit = (remaining_credits >= int(stake_val)) and (
+      can_submit = (remaining_credits >= float(stake_val)) and (
           len(picks_list) > 0
       )
       if c_submit.button(
@@ -1971,7 +2019,7 @@ try:
           receipt_items.append(f"{p_info.get('match_label', '')} — {choice_water}")
 
         append_bets_rows_safe(rows_to_append)
-        after_stake_credits = max(0, int(remaining_credits) - int(stake_val))
+        after_stake_credits = max(0.0, round(remaining_credits - float(stake_val), 2))
         st.session_state.selected_picks_by_match = {}
         st.session_state.bet_receipt_popup = {
             "player_name": active_player_name,
@@ -1989,7 +2037,7 @@ try:
 
   st.markdown("---")
   st.markdown("#### ประวัติบิลของฉัน")
-  df_my_slips, _ = build_grouped_bet_history(
+  df_my_slips, _, _ = build_grouped_bet_history(
       df_bets, df_matches, filter_player=active_player_name
   )
   if df_my_slips.empty:
