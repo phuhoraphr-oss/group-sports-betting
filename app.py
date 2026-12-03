@@ -191,6 +191,10 @@ st.markdown(
             margin-bottom: 0.45rem;
             box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
         }
+        .match-card-locked {
+            border-left-color: #94a3b8;
+            background-color: #f8fafc;
+        }
         .match-top-meta {
             display: flex;
             justify-content: flex-end;
@@ -690,6 +694,26 @@ def build_spaced_button_text(prefix_label, line_str, odds_str):
   if odds_str:
     return f"{left_part}{WIDE_GAP}{odds_str}"
   return left_part
+
+
+def get_match_lock_status(match_time_str, result_str, now_dt=None):
+  """คืนค่า (is_locked, lock_reason)
+  ล็อกไม่ให้แทงเมื่อ:
+  1. มีผลสกอร์หรือสถานะจบการแข่งแล้วใน result
+  2. เวลาปัจจุบันถึงหรือเลยเวลาแข่งที่กำหนดแล้ว
+  """
+  res_clean = str(result_str or "").strip()
+  if res_clean and res_clean not in ["-", "รอแข่ง", "รอผล"]:
+    return True, "จบการแข่งแล้ว"
+
+  if now_dt is None:
+    now_dt = datetime.now()
+
+  deadline_dt = parse_deadline(match_time_str)
+  if deadline_dt is not None and now_dt >= deadline_dt:
+    return True, "หมดเวลาแทง"
+
+  return False, ""
 
 
 @st.dialog("เดิมพันสำเร็จ")
@@ -1233,7 +1257,10 @@ def evaluate_raw_result_string(raw_res, choice_text):
   return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W")
 
 
-def toggle_match_pick(match_row_key, slot_name, payload):
+def toggle_match_pick(match_row_key, slot_name, payload, is_locked=False):
+  if is_locked:
+    st.session_state.selected_picks_by_match.pop(match_row_key, None)
+    return
   current = st.session_state.selected_picks_by_match.get(match_row_key)
   if current and current.get("slot") == slot_name:
     del st.session_state.selected_picks_by_match[match_row_key]
@@ -1987,6 +2014,7 @@ try:
         render_slips_dataframe(df_all_slips)
 
   board_col, slip_col = st.columns([7, 3])
+  now_dt = datetime.now()
 
   with board_col:
     st.markdown(
@@ -2029,11 +2057,25 @@ try:
             a_team = strip_stars_and_spaces(m_row.get("away_team", ""))
             m_res = str(m_row.get("result", "")).strip()
 
+            is_locked, lock_reason = get_match_lock_status(
+                m_time, m_res, now_dt=now_dt
+            )
+            pick_key = f"{m_id}__{idx}"
+            if is_locked and pick_key in st.session_state.selected_picks_by_match:
+              del st.session_state.selected_picks_by_match[pick_key]
+
+            if m_res and m_res != "-":
+              top_status_text = m_res
+            elif is_locked:
+              top_status_text = lock_reason
+            else:
+              top_status_text = "รอแข่ง"
+
             st.markdown(
                 f"""
-                <div class="match-card">
+                <div class="match-card {'match-card-locked' if is_locked else ''}">
                     <div class="match-top-meta">
-                        <span>{html.escape(m_res) if m_res and m_res != "-" else "รอแข่ง"}</span>
+                        <span>{html.escape(top_status_text)}</span>
                     </div>
                     <div class="match-teams-row">
                         <div class="team-home">{html.escape(h_team)}</div>
@@ -2066,7 +2108,6 @@ try:
             h_line = format_line_signed(hcap_raw, force_opposite_sign=False)
             a_line = format_line_signed(hcap_raw, force_opposite_sign=True)
 
-            pick_key = f"{m_id}__{idx}"
             current_pick = st.session_state.selected_picks_by_match.get(
                 pick_key
             )
@@ -2084,11 +2125,12 @@ try:
                 is_picked=(
                     current_pick is not None
                     and current_pick.get("slot") == "home"
+                    and not is_locked
                 ),
                 btn_text=h_btn_text,
                 key=f"pick_h_{pick_key}",
-                is_disabled=False,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=h_clean_text, ht=h_team, at=a_team: toggle_match_pick(
+                is_disabled=is_locked,
+                on_click_fn=lambda k=pick_key, mid=m_id, lbl=h_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
                     k,
                     "home",
                     {
@@ -2097,6 +2139,7 @@ try:
                         "display_choice": lbl,
                         "match_label": f"{ht} vs {at}",
                     },
+                    is_locked=lk,
                 ),
             )
 
@@ -2107,11 +2150,12 @@ try:
                 is_picked=(
                     current_pick is not None
                     and current_pick.get("slot") == "away"
+                    and not is_locked
                 ),
                 btn_text=a_btn_text,
                 key=f"pick_a_{pick_key}",
-                is_disabled=False,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=a_clean_text, ht=h_team, at=a_team: toggle_match_pick(
+                is_disabled=is_locked,
+                on_click_fn=lambda k=pick_key, mid=m_id, lbl=a_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
                     k,
                     "away",
                     {
@@ -2120,6 +2164,7 @@ try:
                         "display_choice": lbl,
                         "match_label": f"{ht} vs {at}",
                     },
+                    is_locked=lk,
                 ),
             )
 
@@ -2136,11 +2181,12 @@ try:
                 is_picked=(
                     current_pick is not None
                     and current_pick.get("slot") == "over"
+                    and not is_locked
                 ),
                 btn_text=over_btn_text,
                 key=f"pick_over_{pick_key}",
-                is_disabled=False,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=over_clean_text, ht=h_team, at=a_team: toggle_match_pick(
+                is_disabled=is_locked,
+                on_click_fn=lambda k=pick_key, mid=m_id, lbl=over_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
                     k,
                     "over",
                     {
@@ -2149,6 +2195,7 @@ try:
                         "display_choice": lbl,
                         "match_label": f"{ht} vs {at}",
                     },
+                    is_locked=lk,
                 ),
             )
 
@@ -2159,11 +2206,12 @@ try:
                 is_picked=(
                     current_pick is not None
                     and current_pick.get("slot") == "under"
+                    and not is_locked
                 ),
                 btn_text=under_btn_text,
                 key=f"pick_under_{pick_key}",
-                is_disabled=False,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=under_clean_text, ht=h_team, at=a_team: toggle_match_pick(
+                is_disabled=is_locked,
+                on_click_fn=lambda k=pick_key, mid=m_id, lbl=under_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
                     k,
                     "under",
                     {
@@ -2172,6 +2220,7 @@ try:
                         "display_choice": lbl,
                         "match_label": f"{ht} vs {at}",
                     },
+                    is_locked=lk,
                 ),
             )
 
