@@ -35,7 +35,7 @@ st.markdown(
             color: #0f172a;
         }
 
-        /* ปรับสัดส่วนป๊อปอัป Dialog ให้อยู่ประมาณ 70-75% ของจอ ไม่เต็มจอเกินไป */
+        /* ปรับสัดส่วนป๊อปอัป Dialog ให้อยู่ประมาณ 70-75% ของจอ และมีพื้นสีขาวชัด */
         div[data-testid="stDialog"] > div > div {
             width: 72vw !important;
             max-width: 560px !important;
@@ -47,27 +47,60 @@ st.markdown(
         div[data-testid="stDialog"] p,
         div[data-testid="stDialog"] span,
         div[data-testid="stDialog"] div,
-        div[data-testid="stDialog"] strong {
+        div[data-testid="stDialog"] strong,
+        div[data-testid="stDialog"] h1,
+        div[data-testid="stDialog"] h2,
+        div[data-testid="stDialog"] h3 {
             color: #0f172a !important;
         }
 
-        .receipt-meta-line {
-            font-size: 0.9rem;
-            margin-bottom: 0.32rem;
+        .receipt-summary-card {
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 0.65rem 0.75rem;
+            margin-top: 0.35rem;
+            margin-bottom: 0.65rem;
+        }
+        .receipt-meta-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.88rem;
+            padding: 0.24rem 0;
+            border-bottom: 1px solid #f1f5f9;
             color: #0f172a;
         }
+        .receipt-meta-row:last-child {
+            border-bottom: none;
+        }
+        .receipt-meta-label {
+            font-weight: 700;
+            color: #334155;
+        }
+        .receipt-meta-val {
+            font-weight: 700;
+            color: #0f172a;
+            text-align: right;
+        }
+        .receipt-section-title {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #0f172a;
+            margin-bottom: 0.3rem;
+        }
         .receipt-list-box {
-            background-color: #f8fafc;
-            border: 1px solid #e2e8f0;
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
             border-radius: 8px;
-            padding: 0.55rem 0.65rem;
-            margin-top: 0.35rem;
+            padding: 0.5rem 0.65rem;
             margin-bottom: 0.75rem;
         }
         .receipt-pick-row {
-            font-size: 0.78rem;
+            font-size: 0.77rem;
             line-height: 1.42;
-            padding: 0.18rem 0;
+            padding: 0.2rem 0;
             border-bottom: 1px dashed #e2e8f0;
             color: #0f172a;
             white-space: nowrap;
@@ -293,6 +326,9 @@ st.markdown(
                 width: 78vw !important;
                 max-width: 78vw !important;
             }
+            .receipt-meta-row {
+                font-size: 0.8rem;
+            }
             .receipt-pick-row {
                 font-size: 0.72rem;
             }
@@ -409,6 +445,23 @@ def clean_choice_display(choice_text):
   return re.sub(r"\s+", " ", text).strip()
 
 
+def format_choice_with_water(choice_text):
+  """แปลงตัวเลือกให้มีคำว่า 'น้ำ' คั่นก่อนค่าน้ำ เช่น ทีมเยือน -1.0  น้ำ 1.8"""
+  cleaned = clean_choice_display(choice_text)
+  if not cleaned:
+    return ""
+  # หากมีคำว่า น้ำ อยู่แล้วให้จัดวรรคให้เรียบร้อย
+  if re.search(r"\bน้ำ\b", cleaned) or "น้ำ " in cleaned:
+    return re.sub(r"\s*น้ำ\s*", "  น้ำ ", cleaned).strip()
+  # จับคู่กับตัวเลขท้ายสุดที่เป็นค่าน้ำ (เช่น 1.8, 2.0)
+  m = re.match(r"^(.*?)\s+([+-]?\d+(?:\.\d+)?)$", cleaned)
+  if m:
+    left_side = m.group(1).strip()
+    odds_val = m.group(2).strip()
+    return f"{left_side}  น้ำ {odds_val}"
+  return cleaned
+
+
 def parse_stake_number(val):
   text = str(val).replace(",", "").strip()
   if not text:
@@ -470,17 +523,31 @@ def build_spaced_button_text(prefix_label, line_str, odds_str):
 def show_bet_success_dialog(receipt):
   st.success("บันทึกการเดิมพันสำเร็จแล้วครับ")
   st.markdown(
-      f'<div class="receipt-meta-line"><strong>ผู้แทง:</strong>'
-      f" {html.escape(str(receipt['player_name']))}</div>"
-      f'<div class="receipt-meta-line"><strong>รูปแบบ:</strong>'
-      f" {html.escape(str(receipt['bet_type']))}</div>"
-      '<div class="receipt-meta-line"><strong>จำนวนเครดิตคงเหลือ:</strong>'
-      f" {int(receipt['remaining_credits']):,} เครดิต</div>"
-      '<div class="receipt-meta-line"><strong>จำนวนเครดิตที่ลง:</strong>'
-      f" {int(receipt['stake']):,} เครดิต</div>"
-      '<div class="receipt-meta-line"><strong>ยอดรับคาดการณ์:</strong>'
-      f" {float(receipt['estimated_return']):,.2f} เครดิต</div>"
-      '<div class="receipt-meta-line" style="margin-top:0.45rem;"><strong>รายการที่เลือก:</strong></div>',
+      f"""
+      <div class="receipt-summary-card">
+          <div class="receipt-meta-row">
+              <span class="receipt-meta-label">ผู้แทง</span>
+              <span class="receipt-meta-val">{html.escape(str(receipt['player_name']))}</span>
+          </div>
+          <div class="receipt-meta-row">
+              <span class="receipt-meta-label">รูปแบบ</span>
+              <span class="receipt-meta-val">{html.escape(str(receipt['bet_type']))}</span>
+          </div>
+          <div class="receipt-meta-row">
+              <span class="receipt-meta-label">จำนวนเครดิตคงเหลือ</span>
+              <span class="receipt-meta-val">{int(receipt['remaining_credits']):,} เครดิต</span>
+          </div>
+          <div class="receipt-meta-row">
+              <span class="receipt-meta-label">จำนวนเครดิตที่ลง</span>
+              <span class="receipt-meta-val">{int(receipt['stake']):,} เครดิต</span>
+          </div>
+          <div class="receipt-meta-row">
+              <span class="receipt-meta-label">ยอดรับคาดการณ์</span>
+              <span class="receipt-meta-val">{float(receipt['estimated_return']):,.2f} เครดิต</span>
+          </div>
+      </div>
+      <div class="receipt-section-title">รายการที่เลือก</div>
+      """,
       unsafe_allow_html=True,
   )
 
@@ -925,6 +992,7 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
     for _, item in grp.iterrows():
       mid = item["match_id_str"]
       clean_choice = clean_choice_display(item["choice_str"])
+      formatted_choice = format_choice_with_water(clean_choice)
       leg_odds = extract_odds_from_choice(clean_choice)
       initial_mult *= leg_odds
 
@@ -937,7 +1005,11 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
           match_title = f"{ht} vs {at}"
 
       st_code, st_th, leg_mult = evaluate_match_leg(m_row, clean_choice)
-      label_prefix = f"{match_title} — {clean_choice}" if match_title else clean_choice
+      label_prefix = (
+          f"{match_title} — {formatted_choice}"
+          if match_title
+          else formatted_choice
+      )
 
       if st_code == "PENDING":
         any_pending = True
@@ -1483,12 +1555,15 @@ try:
       for p_key, p_info in picks_list:
         leg_o = extract_odds_from_choice(p_info.get("display_choice", ""))
         total_mult *= leg_o
+        disp_with_water = format_choice_with_water(
+            p_info.get("display_choice", "")
+        )
         col_txt, col_rm = st.columns([4, 1])
         col_txt.markdown(
             f"""
             <div class="slip-item-card">
                 <div><strong>{html.escape(p_info.get("match_label", ""))}</strong></div>
-                <div>{html.escape(p_info.get("display_choice", ""))}</div>
+                <div>{html.escape(disp_with_water)}</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1541,10 +1616,10 @@ try:
               choice_with_tag,
               row_stake,
           ])
-          receipt_items.append(
-              f"{p_info.get('match_label', '')} —"
-              f" {p_info.get('display_choice', '')}"
+          choice_water = format_choice_with_water(
+              p_info.get("display_choice", "")
           )
+          receipt_items.append(f"{p_info.get('match_label', '')} — {choice_water}")
 
         append_bets_rows_safe(rows_to_append)
         after_stake_credits = max(0, int(remaining_credits) - int(stake_val))
