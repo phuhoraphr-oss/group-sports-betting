@@ -696,6 +696,53 @@ def build_spaced_button_text(prefix_label, line_str, odds_str):
   return left_part
 
 
+def parse_deadline(time_val, now_dt=None):
+  text = str(time_val).strip()
+  if not text:
+    return None
+
+  if now_dt is None:
+    now_dt = datetime.now()
+
+  formats = [
+      "%Y-%m-%d %H:%M:%S",
+      "%Y-%m-%d %H:%M",
+      "%Y-%m-%d",
+      "%d/%m/%Y %H:%M:%S",
+      "%d/%m/%Y %H:%M",
+      "%d/%m/%Y",
+      "%m/%d/%Y %H:%M:%S",
+      "%m/%d/%Y %H:%M",
+  ]
+  for fmt in formats:
+    try:
+      parsed_dt = datetime.strptime(text, fmt)
+      # กรณีลงวันที่ตรงกับวันแข่งจริง แต่เวลาเป็นช่วงเช้ามืด (00:00-05:59) ในขณะที่ตอนนี้เป็นช่วงบ่าย/ค่ำ (12:00+)
+      # แสดงว่าคู่เตะข้ามคืนไปเช้ามืดวันถัดไป (เช่น 2026-12-03 1:00 -> 2026-12-04 01:00)
+      if (
+          fmt in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%m/%d/%Y %H:%M:%S", "%m/%d/%Y %H:%M"]
+          and parsed_dt.date() == now_dt.date()
+          and parsed_dt.hour < 6
+          and now_dt.hour >= 12
+      ):
+        return parsed_dt + timedelta(days=1)
+      return parsed_dt
+    except ValueError:
+      continue
+
+  for hm_fmt in ["%H:%M:%S", "%H:%M"]:
+    try:
+      parsed_hm = datetime.strptime(text, hm_fmt).time()
+      candidate = datetime.combine(now_dt.date(), parsed_hm)
+      if parsed_hm.hour < 6 and now_dt.hour >= 12:
+        return candidate + timedelta(days=1)
+      return candidate
+    except ValueError:
+      continue
+
+  return None
+
+
 def get_match_lock_status(match_time_str, result_str, now_dt=None):
   """คืนค่า (is_locked, lock_reason)
   ล็อกไม่ให้แทงเมื่อ:
@@ -709,7 +756,7 @@ def get_match_lock_status(match_time_str, result_str, now_dt=None):
   if now_dt is None:
     now_dt = datetime.now()
 
-  deadline_dt = parse_deadline(match_time_str)
+  deadline_dt = parse_deadline(match_time_str, now_dt=now_dt)
   if deadline_dt is not None and now_dt >= deadline_dt:
     return True, "หมดเวลาแทง"
 
@@ -1019,38 +1066,6 @@ def team_matches_api(local_team, api_team):
     ):
       return True
   return False
-
-
-def parse_deadline(time_val):
-  text = str(time_val).strip()
-  if not text:
-    return None
-
-  formats = [
-      "%Y-%m-%d %H:%M:%S",
-      "%Y-%m-%d %H:%M",
-      "%Y-%m-%d",
-      "%d/%m/%Y %H:%M:%S",
-      "%d/%m/%Y %H:%M",
-      "%d/%m/%Y",
-      "%m/%d/%Y %H:%M:%S",
-      "%m/%d/%Y %H:%M",
-  ]
-  for fmt in formats:
-    try:
-      return datetime.strptime(text, fmt)
-    except ValueError:
-      continue
-
-  for hm_fmt in ["%H:%M:%S", "%H:%M"]:
-    try:
-      parsed_hm = datetime.strptime(text, hm_fmt).time()
-      now = datetime.now()
-      return datetime.combine(now.date(), parsed_hm)
-    except ValueError:
-      continue
-
-  return None
 
 
 def fetch_apifootball_scores(from_date_str, to_date_str):
