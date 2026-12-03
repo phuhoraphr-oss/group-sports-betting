@@ -35,17 +35,11 @@ st.markdown(
             color: #0f172a;
         }
 
-        /* ปรับกล่อง st.info / stAlert ให้เป็นพื้นขาว ขอบชัด ตัวหนังสือดำ */
-        div[data-testid="stAlert"] {
-            background-color: #ffffff !important;
+        .credit-plain-text {
+            font-size: 1.02rem;
+            font-weight: 700;
             color: #0f172a !important;
-            border: 1px solid #cbd5e1 !important;
-            border-radius: 10px !important;
-        }
-        div[data-testid="stAlert"] p,
-        div[data-testid="stAlert"] span,
-        div[data-testid="stAlert"] div {
-            color: #0f172a !important;
+            padding: 0.35rem 0.1rem 0.65rem 0.1rem;
         }
 
         .brand-header {
@@ -147,12 +141,15 @@ st.markdown(
             color: #0f172a !important;
         }
 
-        /* เส้นปิดท้ายแต่ละคู่เพื่อแยกคู่ให้ชัดเจนไม่สับสน */
+        /* เส้นปิดท้ายแต่ละคู่แบบใหญ่ เข้ม ยาวเต็มกรอบ */
         .match-end-divider {
+            display: block;
+            width: 100%;
+            height: 5px;
+            background-color: #0f172a;
             border: none;
-            border-bottom: 2px solid #0f172a;
-            margin: 0.85rem 0 1.0rem 0;
-            opacity: 0.85;
+            border-radius: 999px;
+            margin: 1.05rem 0 1.15rem 0;
         }
 
         .slip-box {
@@ -1115,7 +1112,10 @@ try:
     st.session_state.selected_picks_by_match = {}
     st.rerun()
 
-  st.info(f"เครดิตคงเหลือ: **{remaining_credits:,}** เครดิต")
+  st.markdown(
+      f'<div class="credit-plain-text">เครดิตคงเหลือ: {remaining_credits:,} เครดิต</div>',
+      unsafe_allow_html=True,
+  )
 
   if is_admin:
     with st.expander(
@@ -1389,9 +1389,9 @@ try:
                 ),
             )
 
-            # เส้นปิดท้ายแต่ละคู่เพื่อแยกขอบเขตคู่แข่งขันให้ชัดเจน
+            # เส้นปิดท้ายแต่ละคู่แบบใหญ่ เข้ม ยาวเต็มกรอบ
             st.markdown(
-                '<hr class="match-end-divider">', unsafe_allow_html=True
+                '<div class="match-end-divider"></div>', unsafe_allow_html=True
             )
 
   with slip_col:
