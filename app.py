@@ -1,3 +1,4 @@
+import base64
 from datetime import datetime, timedelta
 import hashlib
 import hmac
@@ -18,6 +19,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+# 1. ส่วน CSS: วางไว้ใน st.markdown ด้านบนสุดเพื่อแต่งหน้าตาเว็บ
 st.markdown(
     """
     <style>
@@ -149,6 +151,20 @@ st.markdown(
             align-items: center;
             justify-content: center;
             font-size: 1.7rem;
+            margin-bottom: 0.45rem;
+        }
+        /* กรอบรูปสำหรับหน้าล็อกอินโดยเฉพาะ */
+        .login-logo-box {
+            width: 78px;
+            height: 78px;
+            border-radius: 50%;
+            background: #e0f2fe;
+            border: 2px solid #7dd3fc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8rem;
+            overflow: hidden;
             margin-bottom: 0.45rem;
         }
         .brand-title {
@@ -370,6 +386,7 @@ st.markdown(
 SHEET_NAME = "group-sports-betting"
 CREDENTIALS_FILE = "credentials.json"
 MATCHES_CSV_FILE = Path(__file__).parent / "matches.csv"
+LOGIN_DOG_IMAGE_FILE = Path(__file__).parent / "login_dogs.jpg"
 DEFAULT_CREDITS = 100
 SESSION_TTL_SECONDS = 2 * 60 * 60  # ค้างล็อกอินได้ 2 ชั่วโมง แล้วหมดอายุเอง
 DEFAULT_AUTH_SECRET = "sports-match-board-fixed-secret-2026"
@@ -515,6 +532,20 @@ COMMON_CLUB_STOPWORDS = {
     "ทีม",
     "สโมสร",
 }
+
+
+def get_login_logo_html():
+  """อ่านไฟล์ login_dogs.jpg แล้วแปลงเป็น HTML รูปภาพสำหรับหน้าล็อกอิน"""
+  if LOGIN_DOG_IMAGE_FILE.exists():
+    b64_data = base64.b64encode(LOGIN_DOG_IMAGE_FILE.read_bytes()).decode(
+        "utf-8"
+    )
+    return (
+        f'<img src="data:image/jpeg;base64,{b64_data}" '
+        'alt="login avatar" '
+        'style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />'
+    )
+  return "🐶"
 
 
 def get_auth_signing_key():
@@ -717,10 +748,16 @@ def parse_deadline(time_val, now_dt=None):
   for fmt in formats:
     try:
       parsed_dt = datetime.strptime(text, fmt)
-      # กรณีลงวันที่ตรงกับวันแข่งจริง แต่เวลาเป็นช่วงเช้ามืด (00:00-05:59) ในขณะที่ตอนนี้เป็นช่วงบ่าย/ค่ำ (12:00+)
-      # แสดงว่าคู่เตะข้ามคืนไปเช้ามืดวันถัดไป (เช่น 2026-12-03 1:00 -> 2026-12-04 01:00)
       if (
-          fmt in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%m/%d/%Y %H:%M:%S", "%m/%d/%Y %H:%M"]
+          fmt
+          in [
+              "%Y-%m-%d %H:%M:%S",
+              "%Y-%m-%d %H:%M",
+              "%d/%m/%Y %H:%M:%S",
+              "%d/%m/%Y %H:%M",
+              "%m/%d/%Y %H:%M:%S",
+              "%m/%d/%Y %H:%M",
+          ]
           and parsed_dt.date() == now_dt.date()
           and parsed_dt.hour < 6
           and now_dt.hour >= 12
@@ -744,11 +781,6 @@ def parse_deadline(time_val, now_dt=None):
 
 
 def get_match_lock_status(match_time_str, result_str, now_dt=None):
-  """คืนค่า (is_locked, lock_reason)
-  ล็อกไม่ให้แทงเมื่อ:
-  1. มีผลสกอร์หรือสถานะจบการแข่งแล้วใน result
-  2. เวลาปัจจุบันถึงหรือเลยเวลาแข่งที่กำหนดแล้ว
-  """
   res_clean = str(result_str or "").strip()
   if res_clean and res_clean not in ["-", "รอแข่ง", "รอผล"]:
     return True, "จบการแข่งแล้ว"
@@ -1100,13 +1132,6 @@ def extract_odds_from_choice(choice_text):
 
 
 def calc_leg_multiplier(odds_val, outcome_code):
-  """สูตรตัวคูณรายขาตามมาตรฐานสากล (รวมทุน):
-  - ชนะเต็ม (W): odds
-  - ชนะครึ่ง (HW): 1 + (odds - 1) / 2
-  - เสมอ (D): 1.0
-  - เสียครึ่ง (HL): 0.5
-  - แพ้เต็ม (L): 0.0
-  """
   odds = float(odds_val)
   code = str(outcome_code).strip().upper()
   if code == "W":
@@ -1123,7 +1148,6 @@ def calc_leg_multiplier(odds_val, outcome_code):
 
 
 def evaluate_raw_result_string(raw_res, choice_text):
-  """คืนค่า (status_code, short_result_label, score_str, multiplier)"""
   res_str = str(raw_res or "").strip()
   if not res_str or res_str == "-":
     return "PENDING", "รอผล", "", extract_odds_from_choice(choice_text)
@@ -1694,7 +1718,6 @@ try:
   if "last_api_debug" not in st.session_state:
     st.session_state.last_api_debug = None
 
-  # ตรวจสอบเวลาหมดอายุของ session ปัจจุบัน (2 ชั่วโมง)
   if (
       st.session_state.logged_in_user is not None
       and time.time() > float(st.session_state.get("session_exp_ts", 0))
@@ -1704,7 +1727,6 @@ try:
     st.session_state.selected_picks_by_match = {}
     clear_login_query_param()
 
-  # กู้คืนสถานะล็อกอินจาก query param หลังกดรีเฟรช
   token_param = st.query_params.get("auth")
   if st.session_state.logged_in_user is None and token_param:
     verified_auth = parse_and_verify_auth_token(token_param)
@@ -1727,7 +1749,6 @@ try:
       get_csv_mtime(), st.session_state.data_cache_buster
   )
 
-  # ซิงก์ข้อมูลผู้ใช้จริงจากชีต users เมื่อล็อกอินหรือกู้คืนสำเร็จ
   if st.session_state.logged_in_user is not None and not df_users.empty:
     cur_uname = st.session_state.logged_in_user.get("username", "")
     matched_u = df_users[df_users["username"] == cur_uname]
@@ -1743,11 +1764,13 @@ try:
   if st.session_state.bet_receipt_popup is not None:
     show_bet_success_dialog(st.session_state.bet_receipt_popup)
 
+  # 2. ส่วนหน้าล็อกอิน: ดึงรูป login_dogs.jpg มาใส่แทนรูปลูกบอล
   if st.session_state.logged_in_user is None:
+    login_logo_html = get_login_logo_html()
     st.markdown(
-        """
+        f"""
         <div class="brand-header">
-            <div class="brand-logo-box">⚽</div>
+            <div class="login-logo-box">{login_logo_html}</div>
             <div class="brand-title">เข้าสู่ระบบสมาชิก</div>
         </div>
         """,
@@ -2060,7 +2083,7 @@ try:
           "league_clean", sort=False
       ):
         match_count = len(league_df)
-        default_open = False  # พับทุกลีกไว้เป็นค่าเริ่มต้น ให้ผู้ใช้กดเปิดดูเอง
+        default_open = False
 
         with st.expander(
             f"⚽ {league_name} ({match_count})", expanded=default_open
