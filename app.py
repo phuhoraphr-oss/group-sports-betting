@@ -1295,6 +1295,7 @@ def render_slips_dataframe(df_slips):
 
 
 def recalculate_users_from_matches(df_matches, df_bets, df_users):
+  """คำนวณผลบิลและเครดิตจากสกอร์ใน df_matches โดยไม่เขียนทับคอลัมน์ result"""
   df_slips, _ = build_grouped_bet_history(
       df_bets, df_matches, filter_player=None
   )
@@ -1560,14 +1561,13 @@ try:
         ):
           try:
             fresh_matches = load_matches_from_sheet_df()
-            save_matches_everywhere(fresh_matches)
             df_users = recalculate_users_from_matches(
                 fresh_matches, df_bets, df_users
             )
             st.cache_data.clear()
             st.session_state.data_cache_buster += 1
             st.success(
-                "คำนวณผลบิล ยอดรับจริง และเครดิตสมาชิกจากสกอร์ในชีตเรียบร้อยแล้วครับ"
+                "คำนวณผลบิล ยอดรับจริง และเครดิตสมาชิกจากสกอร์ในชีตเรียบร้อยแล้วครับ (ไม่ทับสกอร์ในชีต)"
             )
             st.rerun()
           except Exception as calc_err:
@@ -1577,7 +1577,7 @@ try:
         dbg = st.session_state.last_api_debug
         if dbg["unmatched"]:
           st.warning(
-              "คู่ในชีตที่ยังจับชื่อทีมกับ API ไม่ตรง: "
+              "คู่ในชีตที่ยังจับชื่อทีมกับ API ไม่ตรง (กรอกสกอร์ลงในชีตเองได้เลย): "
               + ", ".join(dbg["unmatched"])
           )
         if dbg["samples"]:
@@ -1643,7 +1643,7 @@ try:
           st.success(f"อัปเดตเครดิตของ {target_u} เป็น {int(new_base_val):,}")
           st.rerun()
 
-      st.markdown("**รายการที่ทุกคนแทงไปแล้ว + ผลจาก API**")
+      st.markdown("**รายการที่ทุกคนแทงไปแล้ว + ผลจากชีต/API**")
       df_all_slips, _ = build_grouped_bet_history(
           df_bets, df_matches, filter_player=None
       )
