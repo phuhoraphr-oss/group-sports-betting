@@ -19,11 +19,9 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# 1. ส่วน CSS: วางไว้ใน st.markdown ด้านบนสุดเพื่อแต่งหน้าตาเว็บ
 st.markdown(
     """
     <style>
-        /* ซ่อน Sidebar เริ่มต้นเพื่อลดความรกและเพิ่มพื้นที่บนมือถือ */
         [data-testid="stSidebar"] {
             display: none;
         }
@@ -31,7 +29,6 @@ st.markdown(
             display: none;
         }
 
-        /* ธีมใหม่ Modern Sport Light: พื้นเทาอ่อนสบายตา การ์ดขาวคมชัด ตัวอักษรเข้ม */
         .stApp {
             background-color: #f1f5f9;
             color: #0f172a;
@@ -40,7 +37,6 @@ st.markdown(
             color: #0f172a;
         }
 
-        /* ปรับสัดส่วนป๊อปอัป Dialog ให้อยู่ประมาณ 70-75% ของจอ และมีพื้นสีขาวชัด */
         div[data-testid="stDialog"] > div > div {
             width: 72vw !important;
             max-width: 560px !important;
@@ -153,7 +149,6 @@ st.markdown(
             font-size: 1.7rem;
             margin-bottom: 0.45rem;
         }
-        /* กรอบรูปสำหรับหน้าล็อกอินโดยเฉพาะ */
         .login-logo-box {
             width: 78px;
             height: 78px;
@@ -175,7 +170,6 @@ st.markdown(
             margin: 0;
         }
 
-        /* ตกแต่ง Expander ของแต่ละลีกให้เป็นพื้นขาวขอบเทาอ่อน */
         div[data-testid="stExpander"] {
             background-color: #ffffff;
             border: 1px solid #cbd5e1;
@@ -247,7 +241,6 @@ st.markdown(
             color: #0f172a !important;
         }
 
-        /* เส้นปิดท้ายแต่ละคู่แบบใหญ่ เข้ม ยาวเต็มกรอบ */
         .match-end-divider {
             display: block;
             width: 100%;
@@ -277,7 +270,6 @@ st.markdown(
             color: #0f172a !important;
         }
 
-        /* ปุ่มปกติ (พื้นขาว ขอบเทา ตัวหนังสือดำ) */
         div.stButton > button {
             background-color: #ffffff !important;
             color: #0f172a !important;
@@ -295,7 +287,6 @@ st.markdown(
             color: #0f172a !important;
         }
 
-        /* ปุ่มที่ถูกเลือกอยู่ (ไฮไลต์สีเหลืองทอง ขอบเข้ม กดซ้ำเพื่อยกเลิก) */
         div.stButton > button[kind="primary"] {
             background-color: #fde047 !important;
             border: 2px solid #ca8a04 !important;
@@ -388,7 +379,8 @@ CREDENTIALS_FILE = "credentials.json"
 MATCHES_CSV_FILE = Path(__file__).parent / "matches.csv"
 LOGIN_DOG_IMAGE_FILE = Path(__file__).parent / "login_dogs.jpg"
 DEFAULT_CREDITS = 100
-SESSION_TTL_SECONDS = 2 * 60 * 60  # ค้างล็อกอินได้ 2 ชั่วโมง แล้วหมดอายุเอง
+PLAYER_HISTORY_RETENTION_DAYS = 7
+SESSION_TTL_SECONDS = 2 * 60 * 60
 DEFAULT_AUTH_SECRET = "sports-match-board-fixed-secret-2026"
 
 API_KEY = "38c8607e5226f8feb74421aea837750b7dbcda0017e4ff425176845e74339160"
@@ -422,6 +414,8 @@ USER_COLUMNS = [
     "base_credits",
     "role",
     "settled_payout",
+    "debt_deducted",
+    "cycle_start_ts",
 ]
 
 BET_COLUMNS = [
@@ -535,7 +529,6 @@ COMMON_CLUB_STOPWORDS = {
 
 
 def get_login_logo_html():
-  """อ่านไฟล์ login_dogs.jpg แล้วแปลงเป็น HTML รูปภาพสำหรับหน้าล็อกอิน"""
   if LOGIN_DOG_IMAGE_FILE.exists():
     b64_data = base64.b64encode(LOGIN_DOG_IMAGE_FILE.read_bytes()).decode(
         "utf-8"
@@ -658,6 +651,24 @@ def parse_stake_number(val):
     return num if num >= 0 else 0.0
   except ValueError:
     return 0.0
+
+
+def parse_timestamp_dt(ts_val):
+  s = str(ts_val or "").strip()
+  if not s:
+    return None
+  for fmt in (
+      "%Y-%m-%d %H:%M:%S",
+      "%Y-%m-%d %H:%M",
+      "%d/%m/%Y %H:%M:%S",
+      "%d/%m/%Y %H:%M",
+      "%Y-%m-%d",
+  ):
+    try:
+      return datetime.strptime(s, fmt)
+    except ValueError:
+      continue
+  return None
 
 
 def parse_line_number(line_str):
@@ -880,15 +891,20 @@ def ensure_users_worksheet(sh):
     ws = sh.add_worksheet(title="users", rows=100, cols=10)
     default_rows = [
         USER_COLUMNS,
-        ["admin", "ผู้ดูแลระบบ", "9999", DEFAULT_CREDITS, "admin", 0],
+        ["admin", "ผู้ดูแลระบบ", "9999", DEFAULT_CREDITS, "admin", 0, 0, ""],
     ]
     for i in range(1, 21):
       uid = f"user{i:02d}"
       pin = f"{i:02d}{i:02d}"
       default_rows.append(
-          [uid, f"สมาชิก {i:02d}", pin, DEFAULT_CREDITS, "user", 0]
+          [uid, f"สมาชิก {i:02d}", pin, DEFAULT_CREDITS, "user", 0, 0, ""]
       )
     ws.update("A1", default_rows, value_input_option="USER_ENTERED")
+    return ws
+
+  header = ws.row_values(1)
+  if len(header) < len(USER_COLUMNS):
+    ws.update("A1:H1", [USER_COLUMNS], value_input_option="USER_ENTERED")
   return ws
 
 
@@ -896,7 +912,7 @@ def ensure_bets_worksheet(sh):
   try:
     ws = sh.worksheet("bets")
   except gspread.WorksheetNotFound:
-    ws = sh.add_worksheet(title="bets", rows=500, cols=10)
+    ws = sh.add_worksheet(title="bets", rows=1000, cols=10)
     ws.update("A1", [BET_COLUMNS], value_input_option="USER_ENTERED")
   return ws
 
@@ -909,17 +925,96 @@ def get_worksheets_fresh():
   return users_ws, matches_ws, bets_ws
 
 
-def clear_all_bets_and_reset_settled():
-  users_ws, _, bets_ws = get_worksheets_fresh()
-  bets_ws.clear()
-  bets_ws.update("A1", [BET_COLUMNS], value_input_option="USER_ENTERED")
+def settle_selected_users_keep_history(
+    selected_usernames, deduct_debt_mode="auto_negative"
+):
+  """
+  เคลียร์ยอดเฉพาะ user ที่เลือกใน selected_usernames โดย **ไม่ลบประวัติในชีต bets**
+  - ผู้ที่ไม่ได้ถูกเลือก จะไม่ถูกรีเซ็ต cycle_start_ts หรือยอดใดๆ
+  - ประวัติบิลในชีต bets และประวัติ 7 วันของผู้เล่นยังคงอยู่ครบถ้วน
+  """
+  target_set = {str(u).strip() for u in (selected_usernames or []) if str(u).strip()}
+  if not target_set:
+    return 0
+
+  users_ws, matches_ws, bets_ws = get_worksheets_fresh()
 
   u_records = users_ws.get_all_records()
-  if u_records:
-    col6_vals = [[0] for _ in u_records]
+  b_records = bets_ws.get_all_records()
+  m_records = matches_ws.get_all_records()
+
+  df_b = (
+      pd.DataFrame(b_records)
+      if b_records
+      else pd.DataFrame(columns=BET_COLUMNS)
+  )
+  df_m = (
+      pd.DataFrame(m_records)
+      if m_records
+      else pd.DataFrame(columns=MATCH_COLUMNS)
+  )
+
+  now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+  cleared_count = 0
+
+  rows_to_update = []
+  for u_r in u_records:
+    uname = str(u_r.get("username", "")).strip()
+    disp = str(u_r.get("display_name", "")).strip() or uname
+    pin = str(u_r.get("pin", "")).strip()
+    base_c = parse_stake_number(u_r.get("base_credits", DEFAULT_CREDITS))
+    role = str(u_r.get("role", "user")).strip() or "user"
+    prev_settled = round(parse_stake_number(u_r.get("settled_payout", 0)), 2)
+    prev_debt = round(parse_stake_number(u_r.get("debt_deducted", 0)), 2)
+    cycle_start = str(u_r.get("cycle_start_ts", "")).strip()
+
+    if uname in target_set:
+      cycle_dt = parse_timestamp_dt(cycle_start)
+      _, used_map, settled_map = build_grouped_bet_history(
+          df_b, df_m, filter_player=None, after_dt=cycle_dt
+      )
+      p_k = norm_key(disp)
+      u_k = norm_key(uname)
+      used_val = float(used_map.get(p_k, used_map.get(u_k, 0.0)))
+      settled_val = float(settled_map.get(p_k, settled_map.get(u_k, 0.0)))
+      net_cycle = round(base_c - used_val + settled_val - prev_debt, 2)
+
+      added_debt = 0.0
+      if deduct_debt_mode == "auto_negative" and net_cycle < 0:
+        added_debt = round(abs(net_cycle), 2)
+
+      total_debt = round(prev_debt + added_debt, 2)
+      rows_to_update.append([
+          uname,
+          disp,
+          pin,
+          int(round(base_c)),
+          role,
+          0,
+          total_debt,
+          now_str,
+      ])
+      cleared_count += 1
+    else:
+      rows_to_update.append([
+          uname,
+          disp,
+          pin,
+          int(round(base_c)),
+          role,
+          prev_settled,
+          prev_debt,
+          cycle_start,
+      ])
+
+  if rows_to_update:
     users_ws.update(
-        f"F2:F{len(u_records) + 1}", col6_vals, value_input_option="USER_ENTERED"
+        f"A2:H{len(rows_to_update) + 1}",
+        rows_to_update,
+        value_input_option="USER_ENTERED",
     )
+
+  return cleared_count
 
 
 @st.cache_data(ttl=15, show_spinner=False)
@@ -934,7 +1029,12 @@ def fetch_cached_users_and_bets(cache_buster=0):
     df_u = pd.DataFrame(u_records)
     for col in USER_COLUMNS:
       if col not in df_u.columns:
-        df_u[col] = 0 if col == "settled_payout" else ""
+        if col in ["settled_payout", "debt_deducted"]:
+          df_u[col] = 0.0
+        elif col == "cycle_start_ts":
+          df_u[col] = ""
+        else:
+          df_u[col] = ""
     df_u["username"] = df_u["username"].astype(str).str.strip()
     df_u["display_name"] = df_u["display_name"].astype(str).str.strip()
     df_u["pin"] = df_u["pin"].astype(str).str.strip()
@@ -946,6 +1046,10 @@ def fetch_cached_users_and_bets(cache_buster=0):
     df_u["settled_payout"] = pd.to_numeric(
         df_u["settled_payout"], errors="coerce"
     ).fillna(0.0)
+    df_u["debt_deducted"] = pd.to_numeric(
+        df_u["debt_deducted"], errors="coerce"
+    ).fillna(0.0)
+    df_u["cycle_start_ts"] = df_u["cycle_start_ts"].astype(str).str.strip()
 
   b_records = bets_ws.get_all_records()
   df_b = (
@@ -1342,7 +1446,13 @@ def format_stake_display(val):
   return f"{num:,.2f}"
 
 
-def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
+def build_grouped_bet_history(
+    bets_df,
+    matches_df,
+    filter_player=None,
+    after_dt=None,
+    within_days=None,
+):
   if bets_df.empty or "player_name" not in bets_df.columns:
     return pd.DataFrame(), {}, {}
 
@@ -1389,20 +1499,22 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
   summary_rows = []
   used_credits_by_player = {}
   settled_payout_by_player = {}
+  cutoff_days_dt = (
+      datetime.now() - timedelta(days=int(within_days))
+      if within_days is not None
+      else None
+  )
 
   for _, grp in df.groupby("slip_group", sort=False):
     player = grp["player_str"].iloc[0]
     p_key = norm_key(player)
     ts = grp["timestamp_str"].iloc[0]
+    slip_dt = parse_timestamp_dt(ts)
     team_count = len(grp)
 
     stakes_list = [float(x) for x in grp["stake_num"].tolist()]
     non_zero_stakes = [x for x in stakes_list if x > 0]
     slip_stake = float(non_zero_stakes[0]) if non_zero_stakes else 0.0
-
-    used_credits_by_player[p_key] = (
-        used_credits_by_player.get(p_key, 0.0) + slip_stake
-    )
 
     pick_parts = []
     initial_mult = 1.0
@@ -1474,33 +1586,49 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
     if any_pending:
       slip_result_text = "รอผลครบ"
       actual_payout_text = "-"
+      actual_payout_num = 0.0
+      is_settled = False
     elif any_full_loss:
       slip_result_text = "แพ้"
       actual_payout_text = "0.00"
-      settled_payout_by_player[p_key] = (
-          settled_payout_by_player.get(p_key, 0.0) + 0.0
-      )
+      actual_payout_num = 0.0
+      is_settled = True
     else:
-      actual_payout = round(slip_stake * actual_mult, 2)
-      actual_payout_text = f"{actual_payout:,.2f}"
-      settled_payout_by_player[p_key] = (
-          settled_payout_by_player.get(p_key, 0.0) + actual_payout
-      )
+      actual_payout_num = round(slip_stake * actual_mult, 2)
+      actual_payout_text = f"{actual_payout_num:,.2f}"
+      is_settled = True
       if any_half_loss and any_half_win:
         slip_result_text = "ได้ครึ่ง / เสียครึ่ง"
       elif any_half_loss:
         slip_result_text = "เสียครึ่ง"
       elif any_half_win:
         slip_result_text = "ชนะครึ่ง"
-      elif actual_payout > slip_stake + 1e-6:
+      elif actual_payout_num > slip_stake + 1e-6:
         slip_result_text = "ชนะ"
-      elif abs(actual_payout - slip_stake) <= 1e-6:
+      elif abs(actual_payout_num - slip_stake) <= 1e-6:
         slip_result_text = "เสมอ / คืนทุน"
       else:
         slip_result_text = "เสียครึ่ง"
 
+    in_current_cycle = True
+    if after_dt is not None and slip_dt is not None and slip_dt < after_dt:
+      in_current_cycle = False
+
+    if in_current_cycle:
+      used_credits_by_player[p_key] = (
+          used_credits_by_player.get(p_key, 0.0) + slip_stake
+      )
+      if is_settled:
+        settled_payout_by_player[p_key] = (
+            settled_payout_by_player.get(p_key, 0.0) + actual_payout_num
+        )
+
     if filter_player and norm_key(player) != norm_key(filter_player):
       continue
+
+    if cutoff_days_dt is not None and slip_dt is not None:
+      if slip_dt < cutoff_days_dt:
+        continue
 
     summary_rows.append({
         "เวลา": ts,
@@ -1588,17 +1716,17 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
     bets_ws.clear()
     bets_ws.update("A1", rows_bets_write, value_input_option="USER_ENTERED")
 
-  _, _, settled_by_player = build_grouped_bet_history(
-      updated_bets, df_matches, filter_player=None
-  )
-
   users_out_df = df_users.copy()
   col6_updates = []
   for u_idx, u_r in users_out_df.iterrows():
     u_disp = norm_key(u_r.get("display_name", ""))
     u_name = norm_key(u_r.get("username", ""))
-    val_disp = settled_by_player.get(u_disp)
-    val_user = settled_by_player.get(u_name)
+    cycle_dt = parse_timestamp_dt(u_r.get("cycle_start_ts", ""))
+    _, _, settled_cycle = build_grouped_bet_history(
+        updated_bets, df_matches, filter_player=None, after_dt=cycle_dt
+    )
+    val_disp = settled_cycle.get(u_disp)
+    val_user = settled_cycle.get(u_name)
     raw_settled = (
         val_disp
         if val_disp is not None
@@ -1764,7 +1892,6 @@ try:
   if st.session_state.bet_receipt_popup is not None:
     show_bet_success_dialog(st.session_state.bet_receipt_popup)
 
-  # 2. ส่วนหน้าล็อกอิน: ดึงรูป login_dogs.jpg มาใส่แทนรูปลูกบอล
   if st.session_state.logged_in_user is None:
     login_logo_html = get_login_logo_html()
     st.markdown(
@@ -1816,20 +1943,31 @@ try:
   active_player_key = norm_key(active_player_name)
   is_admin = current_user.get("role") == "admin"
 
-  _, all_used_credits, all_settled_payouts = build_grouped_bet_history(
-      df_bets, df_matches, filter_player=None
+  user_row_latest = df_users[df_users["username"] == current_user["username"]]
+  my_cycle_dt = (
+      parse_timestamp_dt(user_row_latest.iloc[0].get("cycle_start_ts", ""))
+      if not user_row_latest.empty
+      else None
+  )
+  my_debt_deducted = (
+      float(user_row_latest.iloc[0].get("debt_deducted", 0.0))
+      if not user_row_latest.empty
+      else 0.0
   )
 
-  user_row_latest = df_users[df_users["username"] == current_user["username"]]
+  _, my_cycle_used_map, my_cycle_settled_map = build_grouped_bet_history(
+      df_bets, df_matches, filter_player=None, after_dt=my_cycle_dt
+  )
+
   base_credits_current = (
       float(user_row_latest.iloc[0]["base_credits"])
       if not user_row_latest.empty
       else float(current_user.get("base_credits", DEFAULT_CREDITS))
   )
   settled_by_me = float(
-      all_settled_payouts.get(
+      my_cycle_settled_map.get(
           active_player_key,
-          all_settled_payouts.get(
+          my_cycle_settled_map.get(
               norm_key(current_user["username"]),
               float(user_row_latest.iloc[0]["settled_payout"])
               if not user_row_latest.empty
@@ -1838,12 +1976,14 @@ try:
       )
   )
   used_by_me = float(
-      all_used_credits.get(
+      my_cycle_used_map.get(
           active_player_key,
-          all_used_credits.get(norm_key(current_user["username"]), 0.0),
+          my_cycle_used_map.get(norm_key(current_user["username"]), 0.0),
       )
   )
-  remaining_credits_exact = base_credits_current - used_by_me + settled_by_me
+  remaining_credits_exact = (
+      base_credits_current - used_by_me + settled_by_me - my_debt_deducted
+  )
   remaining_credits = max(0.0, round(remaining_credits_exact, 2))
   remaining_credits_display = (
       f"{int(round(remaining_credits)):,}"
@@ -1871,7 +2011,7 @@ try:
 
   if is_admin:
     with st.expander(
-        "หลังบ้านผู้ดูแลระบบ: ดึงสกอร์จาก API + คำนวณผลบิลและเครดิต",
+        "หลังบ้านผู้ดูแลระบบ: ดึงสกอร์จาก API + สรุป 7 วัน + เคลียร์ยอดรายบุคคล",
         expanded=False,
     ):
       adm_c1, adm_c2 = st.columns(2)
@@ -1926,36 +2066,71 @@ try:
             st.session_state.data_cache_buster += 1
             st.success(
                 "คำนวณผลบิล ยอดรับจริง และเครดิตสมาชิกจากสกอร์ในชีตเรียบร้อยแล้วครับ"
-                " (ไม่ทับสกอร์ในชีต)"
             )
             st.rerun()
           except Exception as calc_err:
             st.error(f"คำนวณผลไม่สำเร็จ: {calc_err}")
 
       st.markdown("---")
-      st.markdown("**ล้างข้อมูลทดสอบ (ล้างประวัติการแทงทั้งหมดในชีต bets)**")
-      confirm_wipe = st.checkbox(
-          (
-              "ยืนยันว่าต้องการลบประวัติการเดิมพันทั้งหมดและรีเซ็ตยอดสรุปผลของทุกคน"
-          ),
-          key="confirm_wipe_bets_cb",
+      st.markdown(
+          "**เคลียร์ยอดเฉพาะ user ที่เลือก (ไม่กระทบคนอื่น และไม่ลบประวัติในชีต)**"
+      )
+      user_label_to_uname = {}
+      user_option_labels = []
+      for _, u_opt in df_users.iterrows():
+        un = str(u_opt.get("username", "")).strip()
+        dn = str(u_opt.get("display_name", "")).strip() or un
+        if un:
+          lbl = f"{dn} ({un})"
+          user_option_labels.append(lbl)
+          user_label_to_uname[lbl] = un
+
+      selected_clear_labels = st.multiselect(
+          "เลือกสมาชิกที่ต้องการเคลียร์ยอด (เลือกได้ 1 คน หรือหลายคนพร้อมกัน)",
+          options=user_option_labels,
+          key="admin_selected_clear_users",
+      )
+      settle_mode = st.radio(
+          "การหักหนี้ตอนเคลียร์ยอดให้ผู้ที่ถูกเลือก",
+          options=[
+              "บันทึกยอดติดลบเป็นยอดหักหนี้อัตโนมัติ",
+              "ไม่หักหนี้เพิ่ม (เริ่มรอบใหม่เลย)",
+          ],
+          index=0,
+          key="admin_settle_debt_mode",
+      )
+      confirm_settle = st.checkbox(
+          "ยืนยันเคลียร์ยอดเฉพาะรายชื่อที่เลือก (ข้อมูลบิลทั้งหมดในชีตจะยังอยู่ครบ และผู้เล่นยังดูย้อนหลังได้ 7 วัน)",
+          key="confirm_settle_cycle_cb",
       )
       if st.button(
-          "ล้างประวัติการแทงทั้งหมด",
-          disabled=not confirm_wipe,
+          "เคลียร์ยอดเฉพาะคนที่เลือก",
+          disabled=(not confirm_settle) or (len(selected_clear_labels) == 0),
           use_container_width=True,
       ):
         try:
-          clear_all_bets_and_reset_settled()
+          chosen_unames = [
+              user_label_to_uname[lbl]
+              for lbl in selected_clear_labels
+              if lbl in user_label_to_uname
+          ]
+          mode_code = (
+              "auto_negative"
+              if settle_mode == "บันทึกยอดติดลบเป็นยอดหักหนี้อัตโนมัติ"
+              else "none"
+          )
+          done_cnt = settle_selected_users_keep_history(
+              chosen_unames, deduct_debt_mode=mode_code
+          )
           st.session_state.selected_picks_by_match = {}
           st.cache_data.clear()
           st.session_state.data_cache_buster += 1
           st.success(
-              "ล้างประวัติการเดิมพันทั้งหมดเรียบร้อยแล้วครับ พร้อมเริ่มทดสอบใหม่"
+              f"เคลียร์ยอดเรียบร้อยแล้ว {done_cnt} คน ({', '.join(selected_clear_labels)}) คนอื่นไม่ถูกกระทบครับ"
           )
           st.rerun()
-        except Exception as wipe_err:
-          st.error(f"ล้างประวัติไม่สำเร็จ: {wipe_err}")
+        except Exception as set_err:
+          st.error(f"เคลียร์ยอดไม่สำเร็จ: {set_err}")
 
       if st.session_state.last_api_debug:
         dbg = st.session_state.last_api_debug
@@ -1979,36 +2154,53 @@ try:
             )
             st.write("\n".join(f"- {x}" for x in filtered_samples))
 
+      _, wk_used_map, wk_settled_map = build_grouped_bet_history(
+          df_bets,
+          df_matches,
+          filter_player=None,
+          within_days=PLAYER_HISTORY_RETENTION_DAYS,
+      )
+
       credit_records = []
       for _, u_r in df_users.iterrows():
         u_disp = u_r["display_name"] or u_r["username"]
         u_disp_k = norm_key(u_disp)
         u_user_k = norm_key(u_r["username"])
         u_base = float(u_r["base_credits"])
-        u_settled = float(
-            all_settled_payouts.get(
+        u_debt = float(u_r.get("debt_deducted", 0.0))
+        u_cyc_ts = str(u_r.get("cycle_start_ts", "")).strip()
+        u_cyc_dt = parse_timestamp_dt(u_cyc_ts)
+
+        _, cyc_u_map, cyc_s_map = build_grouped_bet_history(
+            df_bets, df_matches, filter_player=None, after_dt=u_cyc_dt
+        )
+        cyc_used = float(cyc_u_map.get(u_disp_k, cyc_u_map.get(u_user_k, 0.0)))
+        cyc_settled = float(
+            cyc_s_map.get(
                 u_disp_k,
-                all_settled_payouts.get(
-                    u_user_k, float(u_r.get("settled_payout", 0.0))
-                ),
+                cyc_s_map.get(u_user_k, float(u_r.get("settled_payout", 0.0))),
             )
         )
-        u_used = float(
-            all_used_credits.get(
-                u_disp_k, all_used_credits.get(u_user_k, 0.0)
-            )
+        u_rem = round(u_base - cyc_used + cyc_settled - u_debt, 2)
+
+        wk_used = float(wk_used_map.get(u_disp_k, wk_used_map.get(u_user_k, 0.0)))
+        wk_settled = float(
+            wk_settled_map.get(u_disp_k, wk_settled_map.get(u_user_k, 0.0))
         )
-        u_rem = round(u_base - u_used + u_settled, 2)
+        wk_net_plus_minus = round(wk_settled - wk_used, 2)
+
         credit_records.append({
             "username": u_r["username"],
             "ชื่อสมาชิก": u_disp,
-            "สิทธิ์": u_r["role"],
             "เครดิตตั้งต้น": int(round(u_base)),
-            "เครดิตใช้ไป": int(round(u_used)),
-            "ยอดรับที่สรุปผลแล้ว": round(u_settled, 2),
+            "แทงรอบนี้": int(round(cyc_used)),
+            "รับรอบนี้": round(cyc_settled, 2),
+            "ยอดหักหนี้สะสม": round(u_debt, 2),
             "เครดิตคงเหลือ": u_rem,
+            "บวก/ลบ 7 วัน": wk_net_plus_minus,
+            "เคลียร์ล่าสุด": u_cyc_ts or "-",
         })
-      st.markdown("**ตารางเครดิตรายบุคคลทั้งหมด**")
+      st.markdown("**ตารางเครดิต + ยอดบวก/ลบ 7 วัน + ยอดหักหนี้ รายบุคคล**")
       st.dataframe(
           pd.DataFrame(credit_records), use_container_width=True, hide_index=True
       )
@@ -2042,7 +2234,7 @@ try:
           st.success(f"อัปเดตเครดิตของ {target_u} เป็น {int(new_base_val):,}")
           st.rerun()
 
-      st.markdown("**รายการที่ทุกคนแทงไปแล้ว + ผลจากชีต/API**")
+      st.markdown("**ประวัติการแทงทั้งหมดในชีต (เก็บข้อมูลย้อนหลังทั้งหมด)**")
       df_all_slips, _, _ = build_grouped_bet_history(
           df_bets, df_matches, filter_player=None
       )
@@ -2369,12 +2561,19 @@ try:
     st.markdown("</div>", unsafe_allow_html=True)
 
   st.markdown("---")
-  st.markdown("#### ประวัติบิลของฉัน")
+  st.markdown(
+      f"#### ประวัติบิลของฉัน (แสดงย้อนหลัง {PLAYER_HISTORY_RETENTION_DAYS} วัน)"
+  )
   df_my_slips, _, _ = build_grouped_bet_history(
-      df_bets, df_matches, filter_player=active_player_name
+      df_bets,
+      df_matches,
+      filter_player=active_player_name,
+      within_days=PLAYER_HISTORY_RETENTION_DAYS,
   )
   if df_my_slips.empty:
-    st.info("คุณยังไม่เคยส่งบิลเดิมพันครับ")
+    st.info(
+        f"ยังไม่มีประวัติบิลในช่วง {PLAYER_HISTORY_RETENTION_DAYS} วันล่าสุดครับ"
+    )
   else:
     render_slips_dataframe(df_my_slips)
 
