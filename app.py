@@ -35,6 +35,19 @@ st.markdown(
             color: #0f172a;
         }
 
+        /* ปรับกล่อง st.info / stAlert ให้เป็นพื้นขาว ขอบชัด ตัวหนังสือดำ */
+        div[data-testid="stAlert"] {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 10px !important;
+        }
+        div[data-testid="stAlert"] p,
+        div[data-testid="stAlert"] span,
+        div[data-testid="stAlert"] div {
+            color: #0f172a !important;
+        }
+
         .brand-header {
             display: flex;
             flex-direction: column;
@@ -91,11 +104,12 @@ st.markdown(
 
         .match-card {
             background-color: #ffffff;
-            border: 1px solid #e2e8f0;
+            border: 1px solid #cbd5e1;
             border-radius: 10px;
             padding: 0.65rem 0.8rem;
+            margin-top: 0.25rem;
             margin-bottom: 0.45rem;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
         }
         .match-top-meta {
             display: flex;
@@ -131,6 +145,14 @@ st.markdown(
             flex: 1;
             text-align: right;
             color: #0f172a !important;
+        }
+
+        /* เส้นปิดท้ายแต่ละคู่เพื่อแยกคู่ให้ชัดเจนไม่สับสน */
+        .match-end-divider {
+            border: none;
+            border-bottom: 2px solid #0f172a;
+            margin: 0.85rem 0 1.0rem 0;
+            opacity: 0.85;
         }
 
         .slip-box {
@@ -1365,6 +1387,11 @@ try:
                         "match_label": f"{ht} vs {at}",
                     },
                 ),
+            )
+
+            # เส้นปิดท้ายแต่ละคู่เพื่อแยกขอบเขตคู่แข่งขันให้ชัดเจน
+            st.markdown(
+                '<hr class="match-end-divider">', unsafe_allow_html=True
             )
 
   with slip_col:
