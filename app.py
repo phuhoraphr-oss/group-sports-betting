@@ -439,6 +439,46 @@ TEAM_ALIASES = {
     "เปแอสเช": ["psg", "paris saint-germain", "paris sg"],
 }
 
+COMMON_CLUB_STOPWORDS = {
+    "fc",
+    "afc",
+    "cf",
+    "sc",
+    "ac",
+    "as",
+    "us",
+    "ss",
+    "cd",
+    "ud",
+    "sd",
+    "fk",
+    "sk",
+    "bk",
+    "if",
+    "ik",
+    "united",
+    "utd",
+    "city",
+    "town",
+    "rovers",
+    "wanderers",
+    "athletic",
+    "atletico",
+    "albion",
+    "hotspur",
+    "real",
+    "inter",
+    "club",
+    "de",
+    "del",
+    "la",
+    "las",
+    "los",
+    "el",
+    "ทีม",
+    "สโมสร",
+}
+
 
 def strip_stars_and_spaces(text_val):
   cleaned = re.sub(r"\*+", "", str(text_val or ""))
@@ -792,8 +832,18 @@ def save_matches_everywhere(df_matches):
 
 
 def normalize_team_name(name):
-  cleaned = re.sub(r"[^a-z0-9ก-๙\s]", " ", str(name).lower()).strip()
+  s = str(name or "").lower()
+  s = s.replace("&", " and ")
+  cleaned = re.sub(r"[^a-z0-9ก-๙\s]", " ", s).strip()
   return re.sub(r"\s+", " ", cleaned)
+
+
+def core_team_name(name):
+  norm = normalize_team_name(name)
+  if not norm:
+    return ""
+  tokens = [t for t in norm.split(" ") if t and t not in COMMON_CLUB_STOPWORDS]
+  return " ".join(tokens).strip()
 
 
 def team_matches_api(local_team, api_team):
@@ -803,10 +853,26 @@ def team_matches_api(local_team, api_team):
     return False
   if local_norm == api_norm or local_norm in api_norm or api_norm in local_norm:
     return True
+
+  local_core = core_team_name(local_team)
+  api_core = core_team_name(api_team)
+  if local_core and api_core:
+    if (
+        local_core == api_core
+        or local_core in api_core
+        or api_core in local_core
+    ):
+      return True
+
   aliases = TEAM_ALIASES.get(str(local_team).strip(), [])
   for al in aliases:
     al_norm = normalize_team_name(al)
-    if al_norm and (al_norm == api_norm or al_norm in api_norm):
+    al_core = core_team_name(al)
+    if al_norm and (
+        al_norm == api_norm or al_norm in api_norm or api_norm in al_norm
+    ):
+      return True
+    if al_core and api_core and (al_core == api_core or al_core in api_core):
       return True
   return False
 
@@ -1179,7 +1245,6 @@ def render_slips_dataframe(df_slips):
 
 
 def recalculate_users_from_matches(df_matches, df_bets, df_users):
-  """คำนวณยอดรับที่สรุปผลแล้ว (settled_payout) จากสกอร์/ผลใน df_matches โดยไม่ทับคอลัมน์ result"""
   df_slips, _ = build_grouped_bet_history(
       df_bets, df_matches, filter_player=None
   )
@@ -1208,11 +1273,10 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
   return users_out_df
 
 
-def sync_scores_from_api(df_matches, df_bets, df_users):
-  """ดึงสกอร์จริงจาก API ตามวันที่ในชีต และอัปเดตเฉพาะคู่ที่ API มีสกอร์แล้ว"""
+def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
   today = datetime.now().date()
-  from_str = (today - timedelta(days=1)).strftime("%Y-%m-%d")
-  to_str = (today + timedelta(days=1)).strftime("%Y-%m-%d")
+  from_str = (today - timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
+  to_str = (today + timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
 
   parsed_dates = []
   for t_val in df_matches.get("time", []):
@@ -1220,16 +1284,34 @@ def sync_scores_from_api(df_matches, df_bets, df_users):
     if dt_obj:
       parsed_dates.append(dt_obj.date())
   if parsed_dates:
-    min_d = min(parsed_dates) - timedelta(days=1)
-    max_d = max(parsed_dates) + timedelta(days=1)
-    from_str = min(min_d, today - timedelta(days=1)).strftime("%Y-%m-%d")
-    to_str = max(max_d, today + timedelta(days=1)).strftime("%Y-%m-%d")
+    min_d = min(parsed_dates) - timedelta(days=extra_days_pad)
+    max_d = max(parsed_dates) + timedelta(days=extra_days_pad)
+    from_str = min(min_d, today - timedelta(days=extra_days_pad)).strftime(
+        "%Y-%m-%d"
+    )
+    to_str = max(max_d, today + timedelta(days=extra_days_pad)).strftime(
+        "%Y-%m-%d"
+    )
 
   api_events = fetch_apifootball_scores(from_str, to_str)
 
   updated_df = df_matches.copy()
   matched_count = 0
   unmatched_teams = []
+  api_sample_labels = []
+
+  for ev in api_events:
+    h_a = str(ev.get("match_hometeam_name", "")).strip()
+    a_a = str(ev.get("match_awayteam_name", "")).strip()
+    lg_a = str(ev.get("league_name", "")).strip()
+    dt_a = str(ev.get("match_date", "")).strip()
+    if h_a or a_a:
+      api_sample_labels.append(
+          f"{h_a} vs {a_a}"
+          + (f" ({lg_a}" if lg_a else "")
+          + (f" [{dt_a}]" if dt_a else "")
+          + (")" if lg_a else "")
+      )
 
   for idx, r in updated_df.iterrows():
     h_local = strip_stars_and_spaces(r.get("home_team", ""))
@@ -1270,6 +1352,7 @@ def sync_scores_from_api(df_matches, df_bets, df_users):
       from_str,
       to_str,
       unmatched_teams,
+      api_sample_labels,
   )
 
 
@@ -1284,6 +1367,8 @@ try:
     st.session_state.stake_credit_value = 50
   if "bet_receipt_popup" not in st.session_state:
     st.session_state.bet_receipt_popup = None
+  if "last_api_debug" not in st.session_state:
+    st.session_state.last_api_debug = None
 
   df_users, df_bets = fetch_cached_users_and_bets(
       st.session_state.data_cache_buster
@@ -1385,7 +1470,7 @@ try:
       adm_c1, adm_c2 = st.columns(2)
       with adm_c1:
         if st.button(
-            "ดึงสกอร์จริงจาก API (ตามวันแข่ง)",
+            "ดึงสกอร์จริงจาก API อัตโนมัติทุกคู่",
             type="primary",
             use_container_width=True,
         ):
@@ -1398,15 +1483,22 @@ try:
                 f_d,
                 t_d,
                 unmatched_list,
-            ) = sync_scores_from_api(df_matches, df_bets, df_users)
+                api_samples,
+            ) = sync_scores_from_api(
+                df_matches, df_bets, df_users, extra_days_pad=2
+            )
+            st.session_state.last_api_debug = {
+                "range": f"{f_d} ถึง {t_d}",
+                "total_events": ev_total,
+                "matched": m_cnt,
+                "unmatched": unmatched_list,
+                "samples": api_samples[:30],
+            }
             st.cache_data.clear()
             st.session_state.data_cache_buster += 1
-            msg = (
-                f"ช่วงวัน {f_d} ถึง {t_d} | API คืนมา {ev_total} คู่ | อัปเดตสกอร์ได้ {m_cnt} คู่"
+            st.success(
+                f"ช่วงวัน {f_d} ถึง {t_d} | API คืนมา {ev_total} คู่ | อัปเดตสกอร์สำเร็จ {m_cnt} คู่"
             )
-            if unmatched_list:
-              msg += f" | ยังไม่พบคู่ใน API: {', '.join(unmatched_list[:5])}"
-            st.success(msg)
             st.rerun()
           except Exception as api_err:
             st.error(f"ดึงสกอร์จาก API ไม่สำเร็จ: {api_err}")
@@ -1430,6 +1522,20 @@ try:
             st.rerun()
           except Exception as calc_err:
             st.error(f"คำนวณผลไม่สำเร็จ: {calc_err}")
+
+      if st.session_state.last_api_debug:
+        dbg = st.session_state.last_api_debug
+        if dbg["unmatched"]:
+          st.warning(
+              "คู่ในชีตที่ยังจับชื่อทีมกับ API ไม่ตรง: "
+              + ", ".join(dbg["unmatched"])
+          )
+        if dbg["samples"]:
+          with st.expander(
+              f"ดูรายชื่อคู่ที่ API คืนมา ({dbg['total_events']} คู่ ในช่วง {dbg['range']})",
+              expanded=False,
+          ):
+            st.write("\n".join(f"- {x}" for x in dbg["samples"]))
 
       credit_records = []
       for _, u_r in df_users.iterrows():
@@ -1481,7 +1587,7 @@ try:
           st.success(f"อัปเดตเครดิตของ {target_u} เป็น {int(new_base_val):,}")
           st.rerun()
 
-      st.markdown("**รายการที่ทุกคนแทงไปแล้ว + ผลจากชีต / API**")
+      st.markdown("**รายการที่ทุกคนแทงไปแล้ว + ผลจาก API**")
       df_all_slips, _ = build_grouped_bet_history(
           df_bets, df_matches, filter_player=None
       )
