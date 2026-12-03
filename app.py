@@ -35,6 +35,49 @@ st.markdown(
             color: #0f172a;
         }
 
+        /* ปรับสัดส่วนป๊อปอัป Dialog ให้อยู่ประมาณ 70-75% ของจอ ไม่เต็มจอเกินไป */
+        div[data-testid="stDialog"] > div > div {
+            width: 72vw !important;
+            max-width: 560px !important;
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 14px !important;
+        }
+        div[data-testid="stDialog"] p,
+        div[data-testid="stDialog"] span,
+        div[data-testid="stDialog"] div,
+        div[data-testid="stDialog"] strong {
+            color: #0f172a !important;
+        }
+
+        .receipt-meta-line {
+            font-size: 0.9rem;
+            margin-bottom: 0.32rem;
+            color: #0f172a;
+        }
+        .receipt-list-box {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 0.55rem 0.65rem;
+            margin-top: 0.35rem;
+            margin-bottom: 0.75rem;
+        }
+        .receipt-pick-row {
+            font-size: 0.78rem;
+            line-height: 1.42;
+            padding: 0.18rem 0;
+            border-bottom: 1px dashed #e2e8f0;
+            color: #0f172a;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .receipt-pick-row:last-child {
+            border-bottom: none;
+        }
+
         .credit-plain-text {
             font-size: 1.02rem;
             font-weight: 700;
@@ -213,7 +256,7 @@ st.markdown(
         table.slips-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 0.86rem;
+            font-size: 0.85rem;
             color: #0f172a;
         }
         table.slips-table th {
@@ -237,15 +280,22 @@ st.markdown(
         table.slips-table td.picks-cell {
             white-space: pre-line;
             word-break: break-word;
-            min-width: 260px;
-            max-width: 680px;
-            line-height: 1.45;
+            min-width: 280px;
+            max-width: 720px;
+            line-height: 1.55;
         }
         table.slips-table td.nowrap-cell {
             white-space: nowrap;
         }
 
         @media (max-width: 768px) {
+            div[data-testid="stDialog"] > div > div {
+                width: 78vw !important;
+                max-width: 78vw !important;
+            }
+            .receipt-pick-row {
+                font-size: 0.72rem;
+            }
             .block-container {
                 padding-top: 1rem !important;
                 padding-left: 0.7rem !important;
@@ -418,14 +468,33 @@ def build_spaced_button_text(prefix_label, line_str, odds_str):
 
 @st.dialog("เดิมพันสำเร็จ")
 def show_bet_success_dialog(receipt):
-  st.success("บันทึกการเดิมพันและทำรายการสำเร็จเรียบร้อยแล้วครับ")
-  st.write(f"**ผู้แทง:** {receipt['player_name']}")
-  st.write(f"**รูปแบบ:** {receipt['bet_type']}")
-  st.write(f"**จำนวนเครดิตที่ลง:** {receipt['stake']:,} เครดิต")
-  st.write(f"**ยอดรับคาดการณ์:** {receipt['estimated_return']:,.2f}")
-  st.markdown("**รายการที่เลือก:**")
-  for line in receipt["items"]:
-    st.write(f"- {line}")
+  st.success("บันทึกการเดิมพันสำเร็จแล้วครับ")
+  st.markdown(
+      f'<div class="receipt-meta-line"><strong>ผู้แทง:</strong>'
+      f" {html.escape(str(receipt['player_name']))}</div>"
+      f'<div class="receipt-meta-line"><strong>รูปแบบ:</strong>'
+      f" {html.escape(str(receipt['bet_type']))}</div>"
+      '<div class="receipt-meta-line"><strong>จำนวนเครดิตคงเหลือ:</strong>'
+      f" {int(receipt['remaining_credits']):,} เครดิต</div>"
+      '<div class="receipt-meta-line"><strong>จำนวนเครดิตที่ลง:</strong>'
+      f" {int(receipt['stake']):,} เครดิต</div>"
+      '<div class="receipt-meta-line"><strong>ยอดรับคาดการณ์:</strong>'
+      f" {float(receipt['estimated_return']):,.2f} เครดิต</div>"
+      '<div class="receipt-meta-line" style="margin-top:0.45rem;"><strong>รายการที่เลือก:</strong></div>',
+      unsafe_allow_html=True,
+  )
+
+  rows_html = []
+  for idx_num, line in enumerate(receipt["items"], start=1):
+    rows_html.append(
+        f'<div class="receipt-pick-row">{idx_num}.'
+        f" {html.escape(str(line))}</div>"
+    )
+
+  st.markdown(
+      f'<div class="receipt-list-box">{"".join(rows_html)}</div>',
+      unsafe_allow_html=True,
+  )
 
   if st.button("ตกลง", type="primary", use_container_width=True):
     st.session_state.bet_receipt_popup = None
@@ -789,13 +858,10 @@ def render_pick_cell(
     st.rerun()
 
 
-def format_combo_picks_two_lines(pick_parts):
-  if len(pick_parts) >= 4:
-    mid_idx = (len(pick_parts) + 1) // 2
-    line1 = " | ".join(pick_parts[:mid_idx])
-    line2 = " | ".join(pick_parts[mid_idx:])
-    return f"{line1}\n{line2}"
-  return " | ".join(pick_parts)
+def format_numbered_lines(pick_parts):
+  return "\n".join(
+      f"{idx}. {part}" for idx, part in enumerate(pick_parts, start=1)
+  )
 
 
 def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
@@ -863,17 +929,25 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
       initial_mult *= leg_odds
 
       m_row = match_lookup.get(mid)
+      match_title = ""
+      if m_row is not None:
+        ht = strip_stars_and_spaces(m_row.get("home_team", ""))
+        at = strip_stars_and_spaces(m_row.get("away_team", ""))
+        if ht or at:
+          match_title = f"{ht} vs {at}"
+
       st_code, st_th, leg_mult = evaluate_match_leg(m_row, clean_choice)
+      label_prefix = f"{match_title} — {clean_choice}" if match_title else clean_choice
 
       if st_code == "PENDING":
         any_pending = True
         actual_mult *= leg_odds
-        pick_parts.append(f"{clean_choice} [{st_th}]")
+        pick_parts.append(f"{label_prefix} [{st_th}]")
       else:
         if st_code == "L":
           any_full_loss = True
         actual_mult *= leg_mult
-        pick_parts.append(f"{clean_choice} ({st_th})")
+        pick_parts.append(f"{label_prefix} ({st_th})")
 
     slip_type = (
         "เดี่ยว 1 คู่" if team_count == 1 else f"ชุด {team_count} คู่"
@@ -900,7 +974,7 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
         "เวลา": ts,
         "ผู้แทง": player,
         "รูปแบบ": slip_type,
-        "รายการที่เลือกในชุด": format_combo_picks_two_lines(pick_parts),
+        "รายการที่เลือกในชุด": format_numbered_lines(pick_parts),
         "ยอดแทง": (
             f"{int(round(slip_stake)):,}"
             if abs(slip_stake - round(slip_stake)) < 0.01
@@ -1473,10 +1547,12 @@ try:
           )
 
         append_bets_rows_safe(rows_to_append)
+        after_stake_credits = max(0, int(remaining_credits) - int(stake_val))
         st.session_state.selected_picks_by_match = {}
         st.session_state.bet_receipt_popup = {
             "player_name": active_player_name,
             "bet_type": bet_type_label,
+            "remaining_credits": after_stake_credits,
             "stake": int(stake_val),
             "estimated_return": est_return,
             "items": receipt_items,
