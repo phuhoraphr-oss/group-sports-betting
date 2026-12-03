@@ -26,10 +26,13 @@ st.markdown(
             display: none;
         }
 
-        /* ธีมคลีน ทันสมัย อ่านง่าย */
+        /* ธีมสว่างมาตรฐาน พื้นขาว ตัวหนังสือดำ */
         .stApp {
-            background-color: #0f172a;
-            color: #f8fafc;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        .stApp p, .stApp span, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp div {
+            color: #0f172a;
         }
 
         .brand-header {
@@ -40,69 +43,86 @@ st.markdown(
             text-align: center;
             padding: 0.65rem 0.5rem 0.85rem 0.5rem;
             margin-bottom: 0.65rem;
-            border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
         }
         .brand-logo-box {
             width: 54px;
             height: 54px;
             border-radius: 16px;
-            background: linear-gradient(135deg, #1e293b, #334155);
-            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
             display: flex;
             align-items: center;
             justify-content: center;
             font-size: 1.7rem;
             margin-bottom: 0.45rem;
-            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
         }
         .brand-title {
             font-size: 1.25rem;
             font-weight: 700;
             letter-spacing: 0.2px;
-            color: #f8fafc;
+            color: #0f172a !important;
             margin: 0;
         }
 
-        .market-group-title {
-            font-size: 0.78rem;
+        /* ตกแต่ง Expander ของแต่ละลีกให้เป็นพื้นขาวขอบเทาอ่อน */
+        div[data-testid="stExpander"] {
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            margin-bottom: 0.6rem;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        }
+        div[data-testid="stExpander"] summary {
+            background-color: #ffffff;
+            color: #0f172a !important;
             font-weight: 700;
-            color: #94a3b8;
-            margin: 0.35rem 0 0.2rem 0;
+            border-radius: 10px;
+        }
+
+        .market-group-title {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: #475569 !important;
+            margin: 0.4rem 0 0.25rem 0;
         }
 
         .match-card {
-            background-color: #1e293b;
-            border: 1px solid rgba(148, 163, 184, 0.18);
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
             border-radius: 10px;
-            padding: 0.65rem 0.75rem;
+            padding: 0.65rem 0.8rem;
             margin-bottom: 0.45rem;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
         }
         .match-top-meta {
             display: flex;
-            justify-content: space-between;
+            justify-content: flex-end;
             align-items: center;
             font-size: 0.78rem;
-            color: #94a3b8;
-            margin-bottom: 0.35rem;
+            color: #64748b !important;
+            margin-bottom: 0.3rem;
         }
         .match-teams-row {
             display: flex;
             justify-content: space-between;
             align-items: center;
             gap: 0.5rem;
-            font-weight: 600;
-            font-size: 0.95rem;
+            font-weight: 700;
+            font-size: 0.96rem;
         }
         .team-home {
             flex: 1;
             text-align: left;
-            color: #f1f5f9;
+            color: #0f172a !important;
         }
         .match-center-time {
-            padding: 0.15rem 0.5rem;
+            padding: 0.18rem 0.55rem;
             border-radius: 999px;
-            background-color: rgba(56, 189, 248, 0.14);
-            color: #7dd3fc;
+            background-color: #e0f2fe;
+            color: #0369a1 !important;
             font-size: 0.78rem;
             font-weight: 700;
             white-space: nowrap;
@@ -110,54 +130,64 @@ st.markdown(
         .team-away {
             flex: 1;
             text-align: right;
-            color: #f1f5f9;
+            color: #0f172a !important;
         }
 
         .slip-box {
-            background-color: #1e293b;
-            border: 1px solid rgba(148, 163, 184, 0.22);
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
             border-radius: 12px;
             padding: 0.85rem;
             margin-bottom: 0.75rem;
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
         }
         .slip-item-card {
-            background-color: rgba(15, 23, 42, 0.65);
-            border: 1px solid rgba(148, 163, 184, 0.15);
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
             border-radius: 8px;
             padding: 0.5rem 0.65rem;
             margin-bottom: 0.45rem;
             font-size: 0.85rem;
+            color: #0f172a !important;
         }
 
+        /* ปุ่มปกติ (พื้นขาว ขอบเทา ตัวหนังสือดำ) */
         div.stButton > button {
-            font-size: 0.88rem;
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border: 1px solid #cbd5e1 !important;
+            font-size: 0.9rem;
             font-weight: 600;
-            padding: 0.38rem 0.5rem;
+            padding: 0.42rem 0.6rem;
             border-radius: 8px;
-            min-height: 2.35rem;
+            min-height: 2.45rem;
             transition: none;
         }
+        div.stButton > button:hover {
+            background-color: #f1f5f9 !important;
+            border-color: #94a3b8 !important;
+            color: #0f172a !important;
+        }
 
-        .picked-badge {
-            display: block;
-            width: 100%;
-            box-sizing: border-box;
-            background-color: rgba(250, 204, 21, 0.2);
-            border: 1.5px solid #facc15;
-            color: #fde047;
-            font-weight: 700;
-            font-size: 0.84rem;
-            padding: 0.25rem 0.45rem;
-            border-radius: 0.5rem;
-            text-align: center;
-            margin-bottom: 0.2rem;
+        /* ปุ่มที่ถูกเลือกอยู่ (ไฮไลต์สีเหลืองทอง ขอบเข้ม กดซ้ำเพื่อยกเลิก) */
+        div.stButton > button[kind="primary"] {
+            background-color: #fef08a !important;
+            border: 2px solid #eab308 !important;
+            color: #0f172a !important;
+            font-weight: 700 !important;
+        }
+        div.stButton > button[kind="primary"]:hover {
+            background-color: #fde047 !important;
+            border-color: #ca8a04 !important;
+            color: #0f172a !important;
         }
 
         .slips-table-wrap {
             width: 100%;
             overflow-x: auto;
             -webkit-overflow-scrolling: touch;
-            border: 1px solid rgba(148, 163, 184, 0.2);
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
             border-radius: 8px;
             margin-top: 0.25rem;
         }
@@ -165,21 +195,22 @@ st.markdown(
             width: 100%;
             border-collapse: collapse;
             font-size: 0.86rem;
-            color: #f3f4f6;
+            color: #0f172a;
         }
         table.slips-table th {
-            background-color: rgba(255, 255, 255, 0.05);
-            color: #cbd5e1;
-            font-weight: 600;
+            background-color: #f1f5f9;
+            color: #1e293b;
+            font-weight: 700;
             text-align: left;
             padding: 8px 10px;
-            border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+            border-bottom: 1px solid #cbd5e1;
             white-space: nowrap;
         }
         table.slips-table td {
             padding: 8px 10px;
-            border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+            border-bottom: 1px solid #e2e8f0;
             vertical-align: top;
+            color: #0f172a;
         }
         table.slips-table tr:last-child td {
             border-bottom: none;
@@ -203,12 +234,12 @@ st.markdown(
                 padding-bottom: 2rem !important;
             }
             .match-teams-row {
-                font-size: 0.88rem;
+                font-size: 0.9rem;
             }
             div.stButton > button {
-                font-size: 0.84rem;
-                padding: 0.42rem 0.35rem;
-                min-height: 2.5rem;
+                font-size: 0.86rem;
+                padding: 0.45rem 0.4rem;
+                min-height: 2.55rem;
             }
         }
     </style>
@@ -223,6 +254,8 @@ DEFAULT_CREDITS = 100
 
 API_KEY = "38c8607e5226f8feb74421aea837750b7dbcda0017e4ff425176845e74339160"
 BASE_URL = "https://apiv3.apifootball.com/"
+
+WIDE_GAP = "\u00A0\u00A0\u00A0\u00A0"
 
 MATCH_COLUMNS = [
     "match_id",
@@ -303,6 +336,7 @@ def clean_price_tag(val):
 def clean_choice_display(choice_text):
   text = re.sub(r"^(?:\[[^\]]+\]\s*)+", "", str(choice_text)).strip()
   text = re.sub(r"\*+", "", text)
+  text = text.replace("\u00A0", " ")
   return re.sub(r"\s+", " ", text).strip()
 
 
@@ -354,22 +388,13 @@ def format_odds_clean(odds_val):
     return text
 
 
-def build_side_button_text(side_prefix, line_str, odds_str):
-  parts = [side_prefix]
+def build_spaced_button_text(prefix_label, line_str, odds_str):
+  left_part = prefix_label
   if line_str:
-    parts.append(line_str)
+    left_part = f"{prefix_label} {line_str}"
   if odds_str:
-    parts.append(odds_str)
-  return " ".join(parts).strip()
-
-
-def build_ou_button_text(ou_prefix, line_str, odds_str):
-  parts = [ou_prefix]
-  if line_str:
-    parts.append(line_str)
-  if odds_str:
-    parts.append(odds_str)
-  return " ".join(parts).strip()
+    return f"{left_part}{WIDE_GAP}{odds_str}"
+  return left_part
 
 
 @st.dialog("เดิมพันสำเร็จ")
@@ -619,15 +644,6 @@ def fetch_apifootball_scores(from_date_str, to_date_str):
   return data if isinstance(data, list) else []
 
 
-def clean_match_number(match_id_val):
-  text = str(match_id_val).strip()
-  digits = re.sub(r"^[Mm]+0*", "", text)
-  if digits.isdigit():
-    return str(int(digits))
-  only_nums = "".join(re.findall(r"\d+", text))
-  return str(int(only_nums)) if only_nums else text
-
-
 def extract_odds_from_choice(choice_text):
   text = clean_choice_display(choice_text)
   matches = re.findall(r"([+-]?\d+(?:\.\d+)?)", text)
@@ -690,8 +706,10 @@ def evaluate_match_leg(match_row, choice_text):
           calc_leg_multiplier(odds, "W"),
       )
 
-    if clean_choice.startswith("H ") or (
-        home_team and home_team in clean_choice
+    if (
+        clean_choice.startswith("เจ้าบ้าน")
+        or clean_choice.startswith("H ")
+        or (home_team and home_team in clean_choice)
     ):
       if h_goals > a_goals:
         return "W", f"ได้เต็ม ({h_goals}-{a_goals})", calc_leg_multiplier(
@@ -703,8 +721,10 @@ def evaluate_match_leg(match_row, choice_text):
         )
       return "D", f"เสมอ ({h_goals}-{a_goals})", calc_leg_multiplier(odds, "D")
 
-    if clean_choice.startswith("A ") or (
-        away_team and away_team in clean_choice
+    if (
+        clean_choice.startswith("ทีมเยือน")
+        or clean_choice.startswith("A ")
+        or (away_team and away_team in clean_choice)
     ):
       if a_goals > h_goals:
         return "W", f"ได้เต็ม ({h_goals}-{a_goals})", calc_leg_multiplier(
@@ -738,14 +758,11 @@ def render_pick_cell(
     is_disabled,
     on_click_fn,
 ):
-  if is_picked:
-    container.markdown(
-        f'<div class="picked-badge">{html.escape(btn_text)}</div>',
-        unsafe_allow_html=True,
-    )
+  """แสดงปุ่มเดียว: กดครั้งแรกเป็นการเลือก (สีเหลือง) กดซ้ำอีกครั้งเป็นการยกเลิก"""
   if container.button(
-      "ยกเลิกเลือก" if is_picked else btn_text,
+      btn_text,
       key=key,
+      type="primary" if is_picked else "secondary",
       disabled=is_disabled,
       use_container_width=True,
   ):
@@ -1199,7 +1216,6 @@ try:
         ):
           for idx, m_row in league_df.iterrows():
             m_id = str(m_row.get("match_id", "")).strip() or f"row_{idx}"
-            m_num = clean_match_number(m_id)
             m_time = str(m_row.get("time", "")).strip()
             h_team = strip_stars_and_spaces(m_row.get("home_team", ""))
             a_team = strip_stars_and_spaces(m_row.get("away_team", ""))
@@ -1209,7 +1225,6 @@ try:
                 f"""
                 <div class="match-card">
                     <div class="match-top-meta">
-                        <span>#{html.escape(m_num)}</span>
                         <span>{html.escape(m_res) if m_res and m_res != "-" else "รอแข่ง"}</span>
                     </div>
                     <div class="match-teams-row">
@@ -1222,9 +1237,13 @@ try:
                 unsafe_allow_html=True,
             )
 
-            h_odds = format_odds_clean(clean_price_tag(m_row.get("home_odds", "")))
+            h_odds = format_odds_clean(
+                clean_price_tag(m_row.get("home_odds", ""))
+            )
             hcap_raw = clean_price_tag(m_row.get("handicap", ""))
-            a_odds = format_odds_clean(clean_price_tag(m_row.get("away_odds", "")))
+            a_odds = format_odds_clean(
+                clean_price_tag(m_row.get("away_odds", ""))
+            )
 
             over_odds = format_odds_clean(
                 clean_price_tag(m_row.get("over_odds", ""))
@@ -1232,7 +1251,9 @@ try:
             under_odds = format_odds_clean(
                 clean_price_tag(m_row.get("under_odds", ""))
             )
-            t_line = format_line_unsigned(clean_price_tag(m_row.get("total_line", "")))
+            t_line = format_line_unsigned(
+                clean_price_tag(m_row.get("total_line", ""))
+            )
 
             h_line = format_line_signed(hcap_raw, force_opposite_sign=False)
             a_line = format_line_signed(hcap_raw, force_opposite_sign=True)
@@ -1248,7 +1269,8 @@ try:
             )
             hc1, hc2 = st.columns(2)
 
-            h_btn_text = build_side_button_text("H", h_line, h_odds)
+            h_btn_text = build_spaced_button_text("เจ้าบ้าน", h_line, h_odds)
+            h_clean_text = clean_choice_display(h_btn_text)
             render_pick_cell(
                 hc1,
                 is_picked=(
@@ -1258,7 +1280,7 @@ try:
                 btn_text=h_btn_text,
                 key=f"pick_h_{pick_key}",
                 is_disabled=False,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=h_btn_text, ht=h_team, at=a_team: toggle_match_pick(
+                on_click_fn=lambda k=pick_key, mid=m_id, lbl=h_clean_text, ht=h_team, at=a_team: toggle_match_pick(
                     k,
                     "home",
                     {
@@ -1270,7 +1292,8 @@ try:
                 ),
             )
 
-            a_btn_text = build_side_button_text("A", a_line, a_odds)
+            a_btn_text = build_spaced_button_text("ทีมเยือน", a_line, a_odds)
+            a_clean_text = clean_choice_display(a_btn_text)
             render_pick_cell(
                 hc2,
                 is_picked=(
@@ -1280,7 +1303,7 @@ try:
                 btn_text=a_btn_text,
                 key=f"pick_a_{pick_key}",
                 is_disabled=False,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=a_btn_text, ht=h_team, at=a_team: toggle_match_pick(
+                on_click_fn=lambda k=pick_key, mid=m_id, lbl=a_clean_text, ht=h_team, at=a_team: toggle_match_pick(
                     k,
                     "away",
                     {
@@ -1298,7 +1321,8 @@ try:
             )
             ou1, ou2 = st.columns(2)
 
-            over_btn_text = build_ou_button_text("สูง", t_line, over_odds)
+            over_btn_text = build_spaced_button_text("สูง", t_line, over_odds)
+            over_clean_text = clean_choice_display(over_btn_text)
             render_pick_cell(
                 ou1,
                 is_picked=(
@@ -1308,7 +1332,7 @@ try:
                 btn_text=over_btn_text,
                 key=f"pick_over_{pick_key}",
                 is_disabled=False,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=over_btn_text, ht=h_team, at=a_team: toggle_match_pick(
+                on_click_fn=lambda k=pick_key, mid=m_id, lbl=over_clean_text, ht=h_team, at=a_team: toggle_match_pick(
                     k,
                     "over",
                     {
@@ -1320,7 +1344,8 @@ try:
                 ),
             )
 
-            under_btn_text = build_ou_button_text("ต่ำ", t_line, under_odds)
+            under_btn_text = build_spaced_button_text("ต่ำ", t_line, under_odds)
+            under_clean_text = clean_choice_display(under_btn_text)
             render_pick_cell(
                 ou2,
                 is_picked=(
@@ -1330,7 +1355,7 @@ try:
                 btn_text=under_btn_text,
                 key=f"pick_under_{pick_key}",
                 is_disabled=False,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=under_btn_text, ht=h_team, at=a_team: toggle_match_pick(
+                on_click_fn=lambda k=pick_key, mid=m_id, lbl=under_clean_text, ht=h_team, at=a_team: toggle_match_pick(
                     k,
                     "under",
                     {
