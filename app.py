@@ -38,20 +38,20 @@ st.markdown(
             align-items: center;
             justify-content: center;
             text-align: center;
-            padding: 0.6rem 0.5rem 0.9rem 0.5rem;
-            margin-bottom: 0.6rem;
+            padding: 0.65rem 0.5rem 0.85rem 0.5rem;
+            margin-bottom: 0.65rem;
             border-bottom: 1px solid rgba(148, 163, 184, 0.2);
         }
         .brand-logo-box {
-            width: 56px;
-            height: 56px;
+            width: 54px;
+            height: 54px;
             border-radius: 16px;
             background: linear-gradient(135deg, #1e293b, #334155);
             border: 1px solid rgba(255, 255, 255, 0.14);
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.75rem;
+            font-size: 1.7rem;
             margin-bottom: 0.45rem;
             box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
         }
@@ -62,10 +62,12 @@ st.markdown(
             color: #f8fafc;
             margin: 0;
         }
-        .brand-subtitle {
-            font-size: 0.85rem;
+
+        .market-group-title {
+            font-size: 0.78rem;
+            font-weight: 700;
             color: #94a3b8;
-            margin-top: 0.15rem;
+            margin: 0.35rem 0 0.2rem 0;
         }
 
         .match-card {
@@ -285,6 +287,11 @@ TEAM_ALIASES = {
 }
 
 
+def strip_stars_and_spaces(text_val):
+  cleaned = re.sub(r"\*+", "", str(text_val or ""))
+  return re.sub(r"\s+", " ", cleaned).strip()
+
+
 def clean_price_tag(val):
   text = str(val).strip()
   if not text:
@@ -295,7 +302,7 @@ def clean_price_tag(val):
 
 def clean_choice_display(choice_text):
   text = re.sub(r"^(?:\[[^\]]+\]\s*)+", "", str(choice_text)).strip()
-  text = re.sub(r"(?:\s*\*\*)+", " **", text)
+  text = re.sub(r"\*+", "", text)
   return re.sub(r"\s+", " ", text).strip()
 
 
@@ -308,6 +315,61 @@ def parse_stake_number(val):
     return num if num >= 0 else 0.0
   except ValueError:
     return 0.0
+
+
+def format_line_signed(line_val, force_opposite_sign=False):
+  raw = strip_stars_and_spaces(line_val)
+  if not raw:
+    return ""
+  num_match = re.search(r"^([+-]?\d+(?:\.\d+)?)$", raw)
+  if not num_match:
+    return raw
+  num = float(num_match.group(1))
+  if force_opposite_sign:
+    num = -num
+  if abs(num) < 1e-9:
+    return "0.0"
+  sign_str = "+" if num > 0 else "-"
+  return f"{sign_str}{abs(num):.1f}"
+
+
+def format_line_unsigned(line_val):
+  raw = strip_stars_and_spaces(line_val)
+  if not raw:
+    return ""
+  num_match = re.search(r"^([+-]?\d+(?:\.\d+)?)$", raw)
+  if not num_match:
+    return raw
+  return f"{abs(float(num_match.group(1))):.1f}"
+
+
+def format_odds_clean(odds_val):
+  text = strip_stars_and_spaces(odds_val)
+  if not text:
+    return ""
+  try:
+    num = float(text)
+    return f"{num:.1f}"
+  except ValueError:
+    return text
+
+
+def build_side_button_text(side_prefix, line_str, odds_str):
+  parts = [side_prefix]
+  if line_str:
+    parts.append(line_str)
+  if odds_str:
+    parts.append(odds_str)
+  return " ".join(parts).strip()
+
+
+def build_ou_button_text(ou_prefix, line_str, odds_str):
+  parts = [ou_prefix]
+  if line_str:
+    parts.append(line_str)
+  if odds_str:
+    parts.append(odds_str)
+  return " ".join(parts).strip()
 
 
 @st.dialog("เดิมพันสำเร็จ")
@@ -568,9 +630,9 @@ def clean_match_number(match_id_val):
 
 def extract_odds_from_choice(choice_text):
   text = clean_choice_display(choice_text)
-  match = re.search(r"(\d+(?:\.\d+)?)", text)
-  if match:
-    val = float(match.group(1))
+  matches = re.findall(r"([+-]?\d+(?:\.\d+)?)", text)
+  if matches:
+    val = float(matches[-1])
     return val if val > 0 else 1.0
   return 1.0
 
@@ -617,18 +679,20 @@ def evaluate_match_leg(match_row, choice_text):
   if score_match:
     h_goals = int(score_match.group(1))
     a_goals = int(score_match.group(2))
-    home_team = str(match_row.get("home_team", "")).strip()
-    away_team = str(match_row.get("away_team", "")).strip()
+    home_team = strip_stars_and_spaces(match_row.get("home_team", ""))
+    away_team = strip_stars_and_spaces(match_row.get("away_team", ""))
     clean_choice = clean_choice_display(choice_text)
 
-    if "สูง" in clean_choice or "ต่ำ" in clean_choice:
+    if clean_choice.startswith("สูง") or clean_choice.startswith("ต่ำ"):
       return (
           "PENDING",
           f"ผล {h_goals}-{a_goals} (ระบุ W/HW/D/HL/L)",
           calc_leg_multiplier(odds, "W"),
       )
 
-    if home_team and home_team in clean_choice:
+    if clean_choice.startswith("H ") or (
+        home_team and home_team in clean_choice
+    ):
       if h_goals > a_goals:
         return "W", f"ได้เต็ม ({h_goals}-{a_goals})", calc_leg_multiplier(
             odds, "W"
@@ -639,7 +703,9 @@ def evaluate_match_leg(match_row, choice_text):
         )
       return "D", f"เสมอ ({h_goals}-{a_goals})", calc_leg_multiplier(odds, "D")
 
-    if away_team and away_team in clean_choice:
+    if clean_choice.startswith("A ") or (
+        away_team and away_team in clean_choice
+    ):
       if a_goals > h_goals:
         return "W", f"ได้เต็ม ({h_goals}-{a_goals})", calc_leg_multiplier(
             odds, "W"
@@ -651,25 +717,6 @@ def evaluate_match_leg(match_row, choice_text):
       return "D", f"เสมอ ({h_goals}-{a_goals})", calc_leg_multiplier(odds, "D")
 
   return "W", f"ผล: {raw_res}", calc_leg_multiplier(odds, "W")
-
-
-def format_odds_1dec(odds_val):
-  text = str(odds_val).strip()
-  if not text:
-    return ""
-  try:
-    num = float(text)
-    return f"{num:.1f}"
-  except ValueError:
-    return text
-
-
-def format_bet_label(odds_val, body_text):
-  odds = format_odds_1dec(odds_val)
-  body = re.sub(r"(?:\s*\*\*)+", " **", str(body_text).strip()).strip()
-  if odds and body:
-    return f"{odds} {body}"
-  return body or odds
 
 
 def toggle_match_pick(match_row_key, slot_name, payload):
@@ -879,8 +926,8 @@ def sync_scores_and_users(df_matches, df_bets, df_users):
   matched_count = 0
 
   for idx, r in updated_df.iterrows():
-    h_local = str(r.get("home_team", "")).strip()
-    a_local = str(r.get("away_team", "")).strip()
+    h_local = strip_stars_and_spaces(r.get("home_team", ""))
+    a_local = strip_stars_and_spaces(r.get("away_team", ""))
     if not h_local or not a_local:
       continue
 
@@ -958,7 +1005,6 @@ try:
         <div class="brand-header">
             <div class="brand-logo-box">⚽</div>
             <div class="brand-title">เข้าสู่ระบบสมาชิก</div>
-            <div class="brand-subtitle">ล็อกอินด้วยชื่อผู้ใช้และรหัส PIN ของคุณ</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -1120,8 +1166,7 @@ try:
         """
         <div class="brand-header">
             <div class="brand-logo-box">⚽</div>
-            <div class="brand-title">พรีเมียร์ลีกอังกฤษ & โปรแกรมการแข่งขัน</div>
-            <div class="brand-subtitle">เลือกรายการลีกเพื่อดูคู่แข่งขันและราคา</div>
+            <div class="brand-title">พรีเมียร์ลีกอังกฤษ</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -1156,8 +1201,8 @@ try:
             m_id = str(m_row.get("match_id", "")).strip() or f"row_{idx}"
             m_num = clean_match_number(m_id)
             m_time = str(m_row.get("time", "")).strip()
-            h_team = str(m_row.get("home_team", "")).strip()
-            a_team = str(m_row.get("away_team", "")).strip()
+            h_team = strip_stars_and_spaces(m_row.get("home_team", ""))
+            a_team = strip_stars_and_spaces(m_row.get("away_team", ""))
             m_res = str(m_row.get("result", "")).strip()
 
             st.markdown(
@@ -1177,31 +1222,43 @@ try:
                 unsafe_allow_html=True,
             )
 
-            h_odds = clean_price_tag(m_row.get("home_odds", ""))
-            hcap = clean_price_tag(m_row.get("handicap", ""))
-            a_odds = clean_price_tag(m_row.get("away_odds", ""))
+            h_odds = format_odds_clean(clean_price_tag(m_row.get("home_odds", "")))
+            hcap_raw = clean_price_tag(m_row.get("handicap", ""))
+            a_odds = format_odds_clean(clean_price_tag(m_row.get("away_odds", "")))
 
-            over_odds = clean_price_tag(m_row.get("over_odds", ""))
-            t_line = clean_price_tag(m_row.get("total_line", ""))
+            over_odds = format_odds_clean(
+                clean_price_tag(m_row.get("over_odds", ""))
+            )
+            under_odds = format_odds_clean(
+                clean_price_tag(m_row.get("under_odds", ""))
+            )
+            t_line = format_line_unsigned(clean_price_tag(m_row.get("total_line", "")))
+
+            h_line = format_line_signed(hcap_raw, force_opposite_sign=False)
+            a_line = format_line_signed(hcap_raw, force_opposite_sign=True)
 
             pick_key = f"{m_id}__{idx}"
             current_pick = st.session_state.selected_picks_by_match.get(
                 pick_key
             )
 
-            c1, c2, c3 = st.columns(3)
+            st.markdown(
+                '<div class="market-group-title">แฮนดิแคป</div>',
+                unsafe_allow_html=True,
+            )
+            hc1, hc2 = st.columns(2)
 
-            h_label = format_bet_label(h_odds, f"{h_team} {hcap}".strip())
+            h_btn_text = build_side_button_text("H", h_line, h_odds)
             render_pick_cell(
-                c1,
+                hc1,
                 is_picked=(
                     current_pick is not None
                     and current_pick.get("slot") == "home"
                 ),
-                btn_text=h_label or f"เจ้าบ้าน ({h_team})",
+                btn_text=h_btn_text,
                 key=f"pick_h_{pick_key}",
                 is_disabled=False,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=h_label, ht=h_team, at=a_team: toggle_match_pick(
+                on_click_fn=lambda k=pick_key, mid=m_id, lbl=h_btn_text, ht=h_team, at=a_team: toggle_match_pick(
                     k,
                     "home",
                     {
@@ -1213,17 +1270,17 @@ try:
                 ),
             )
 
-            a_label = format_bet_label(a_odds, f"{a_team}".strip())
+            a_btn_text = build_side_button_text("A", a_line, a_odds)
             render_pick_cell(
-                c2,
+                hc2,
                 is_picked=(
                     current_pick is not None
                     and current_pick.get("slot") == "away"
                 ),
-                btn_text=a_label or f"ทีมเยือน ({a_team})",
+                btn_text=a_btn_text,
                 key=f"pick_a_{pick_key}",
                 is_disabled=False,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=a_label, ht=h_team, at=a_team: toggle_match_pick(
+                on_click_fn=lambda k=pick_key, mid=m_id, lbl=a_btn_text, ht=h_team, at=a_team: toggle_match_pick(
                     k,
                     "away",
                     {
@@ -1235,18 +1292,47 @@ try:
                 ),
             )
 
-            ou_label = format_bet_label(over_odds, f"สูง/ต่ำ {t_line}".strip())
+            st.markdown(
+                '<div class="market-group-title">สูง / ต่ำ</div>',
+                unsafe_allow_html=True,
+            )
+            ou1, ou2 = st.columns(2)
+
+            over_btn_text = build_ou_button_text("สูง", t_line, over_odds)
             render_pick_cell(
-                c3,
+                ou1,
                 is_picked=(
-                    current_pick is not None and current_pick.get("slot") == "ou"
+                    current_pick is not None
+                    and current_pick.get("slot") == "over"
                 ),
-                btn_text=ou_label or "สูง/ต่ำ",
-                key=f"pick_ou_{pick_key}",
+                btn_text=over_btn_text,
+                key=f"pick_over_{pick_key}",
                 is_disabled=False,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=ou_label, ht=h_team, at=a_team: toggle_match_pick(
+                on_click_fn=lambda k=pick_key, mid=m_id, lbl=over_btn_text, ht=h_team, at=a_team: toggle_match_pick(
                     k,
-                    "ou",
+                    "over",
+                    {
+                        "match_id": mid,
+                        "choice": f"[{mid}] {lbl}",
+                        "display_choice": lbl,
+                        "match_label": f"{ht} vs {at}",
+                    },
+                ),
+            )
+
+            under_btn_text = build_ou_button_text("ต่ำ", t_line, under_odds)
+            render_pick_cell(
+                ou2,
+                is_picked=(
+                    current_pick is not None
+                    and current_pick.get("slot") == "under"
+                ),
+                btn_text=under_btn_text,
+                key=f"pick_under_{pick_key}",
+                is_disabled=False,
+                on_click_fn=lambda k=pick_key, mid=m_id, lbl=under_btn_text, ht=h_team, at=a_team: toggle_match_pick(
+                    k,
+                    "under",
                     {
                         "match_id": mid,
                         "choice": f"[{mid}] {lbl}",
