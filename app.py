@@ -368,6 +368,7 @@ CREDENTIALS_FILE = "credentials.json"
 MATCHES_CSV_FILE = Path(__file__).parent / "matches.csv"
 DEFAULT_CREDITS = 100
 SESSION_TTL_SECONDS = 2 * 60 * 60  # ค้างล็อกอินได้ 2 ชั่วโมง แล้วหมดอายุเอง
+DEFAULT_AUTH_SECRET = "sports-match-board-fixed-secret-2026"
 
 API_KEY = "38c8607e5226f8feb74421aea837750b7dbcda0017e4ff425176845e74339160"
 BASE_URL = "https://apiv3.apifootball.com/"
@@ -518,9 +519,7 @@ def get_auth_signing_key():
       return str(st.secrets["app_secret"]).strip().encode("utf-8")
   except Exception:
     pass
-  if "_auth_ephemeral_key" not in st.session_state:
-    st.session_state._auth_ephemeral_key = uuid.uuid4().hex.encode("utf-8")
-  return st.session_state._auth_ephemeral_key
+  return DEFAULT_AUTH_SECRET.encode("utf-8")
 
 
 def build_auth_token(username, exp_timestamp):
@@ -1653,6 +1652,32 @@ try:
   if "last_api_debug" not in st.session_state:
     st.session_state.last_api_debug = None
 
+  # ตรวจสอบเวลาหมดอายุของ session ปัจจุบัน (2 ชั่วโมง)
+  if (
+      st.session_state.logged_in_user is not None
+      and time.time() > float(st.session_state.get("session_exp_ts", 0))
+  ):
+    st.session_state.logged_in_user = None
+    st.session_state.session_exp_ts = 0
+    st.session_state.selected_picks_by_match = {}
+    clear_login_query_param()
+
+  # กู้คืนสถานะล็อกอินจาก query param หลังกดรีเฟรช
+  token_param = st.query_params.get("auth")
+  if st.session_state.logged_in_user is None and token_param:
+    verified_auth = parse_and_verify_auth_token(token_param)
+    if verified_auth:
+      auth_uname, auth_exp = verified_auth
+      st.session_state.session_exp_ts = auth_exp
+      st.session_state.logged_in_user = {
+          "username": auth_uname,
+          "display_name": auth_uname,
+          "role": "user",
+          "base_credits": float(DEFAULT_CREDITS),
+      }
+    else:
+      clear_login_query_param()
+
   df_users, df_bets = fetch_cached_users_and_bets(
       st.session_state.data_cache_buster
   )
@@ -1660,30 +1685,18 @@ try:
       get_csv_mtime(), st.session_state.data_cache_buster
   )
 
-  # กู้คืนสถานะล็อกอินจาก query param หลังกดรีเฟรช (หมดอายุอัตโนมัติเมื่อครบ 2 ชั่วโมง)
-  if st.session_state.logged_in_user is None:
-    token_param = st.query_params.get("auth")
-    verified_auth = parse_and_verify_auth_token(token_param)
-    if verified_auth:
-      auth_uname, auth_exp = verified_auth
-      matched_restored = df_users[df_users["username"] == auth_uname]
-      if not matched_restored.empty:
-        row_rest = matched_restored.iloc[0]
-        st.session_state.logged_in_user = {
-            "username": row_rest["username"],
-            "display_name": row_rest["display_name"] or row_rest["username"],
-            "role": row_rest["role"],
-            "base_credits": float(row_rest["base_credits"]),
-        }
-        st.session_state.session_exp_ts = auth_exp
-    elif token_param:
-      clear_login_query_param()
-  else:
-    if time.time() > float(st.session_state.get("session_exp_ts", 0)):
-      st.session_state.logged_in_user = None
-      st.session_state.session_exp_ts = 0
-      st.session_state.selected_picks_by_match = {}
-      clear_login_query_param()
+  # ซิงก์ข้อมูลผู้ใช้จริงจากชีต users เมื่อล็อกอินหรือกู้คืนสำเร็จ
+  if st.session_state.logged_in_user is not None and not df_users.empty:
+    cur_uname = st.session_state.logged_in_user.get("username", "")
+    matched_u = df_users[df_users["username"] == cur_uname]
+    if not matched_u.empty:
+      row_sync = matched_u.iloc[0]
+      st.session_state.logged_in_user = {
+          "username": row_sync["username"],
+          "display_name": row_sync["display_name"] or row_sync["username"],
+          "role": row_sync["role"],
+          "base_credits": float(row_sync["base_credits"]),
+      }
 
   if st.session_state.bet_receipt_popup is not None:
     show_bet_success_dialog(st.session_state.bet_receipt_popup)
