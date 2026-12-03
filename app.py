@@ -997,6 +997,13 @@ def extract_odds_from_choice(choice_text):
 
 
 def calc_leg_multiplier(odds_val, outcome_code):
+  """สูตรตัวคูณรายขาตามมาตรฐานสากล (รวมทุน):
+  - ชนะเต็ม (W): odds
+  - ชนะครึ่ง (HW): 1 + (odds - 1) / 2
+  - เสมอ (D): 1.0
+  - เสียครึ่ง (HL): 0.5
+  - แพ้เต็ม (L): 0.0
+  """
   odds = float(odds_val)
   code = str(outcome_code).strip().upper()
   if code == "W":
@@ -1013,10 +1020,10 @@ def calc_leg_multiplier(odds_val, outcome_code):
 
 
 def evaluate_raw_result_string(raw_res, choice_text):
-  """คืนค่า (status_code, short_result_label, score_str, multiplier, is_half_win_rule, is_half_loss_rule)"""
+  """คืนค่า (status_code, short_result_label, score_str, multiplier)"""
   res_str = str(raw_res or "").strip()
   if not res_str or res_str == "-":
-    return "PENDING", "รอผล", "", extract_odds_from_choice(choice_text), False, False
+    return "PENDING", "รอผล", "", extract_odds_from_choice(choice_text)
 
   odds = extract_odds_from_choice(choice_text)
   upper_res = res_str.upper()
@@ -1029,15 +1036,15 @@ def evaluate_raw_result_string(raw_res, choice_text):
   )
 
   if upper_res in ["W", "WIN", "ได้เต็ม", "เข้าเต็ม", "ชนะ"]:
-    return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W"), False, False
+    return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W")
   if upper_res in ["HW", "HALF_WIN", "ได้ครึ่ง", "เข้าครึ่ง", "ชนะครึ่ง"]:
-    return "HW", "ชนะครึ่ง", score_str, calc_leg_multiplier(odds, "HW"), True, False
+    return "HW", "ชนะครึ่ง", score_str, calc_leg_multiplier(odds, "HW")
   if upper_res in ["D", "P", "PUSH", "DRAW", "เสมอ", "คืนทุน"]:
-    return "D", "เสมอ", score_str, calc_leg_multiplier(odds, "D"), False, False
+    return "D", "เสมอ", score_str, calc_leg_multiplier(odds, "D")
   if upper_res in ["HL", "HALF_LOSS", "เสียครึ่ง", "แพ้ครึ่ง"]:
-    return "HL", "เสียครึ่ง", score_str, calc_leg_multiplier(odds, "HL"), False, True
+    return "HL", "เสียครึ่ง", score_str, calc_leg_multiplier(odds, "HL")
   if upper_res in ["L", "LOSS", "เสีย", "เสียเต็ม", "ผิด", "แพ้"]:
-    return "L", "แพ้", score_str, calc_leg_multiplier(odds, "L"), False, False
+    return "L", "แพ้", score_str, calc_leg_multiplier(odds, "L")
 
   if score_match:
     h_goals = int(score_match.group(1))
@@ -1068,15 +1075,15 @@ def evaluate_raw_result_string(raw_res, choice_text):
             parts.append("L")
 
         if parts == ["W", "D"] or parts == ["D", "W"]:
-          return "HW", "ชนะครึ่ง", score_str, calc_leg_multiplier(odds, "HW"), True, False
+          return "HW", "ชนะครึ่ง", score_str, calc_leg_multiplier(odds, "HW")
         if parts == ["W", "W"]:
-          return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W"), False, False
+          return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W")
         if parts == ["D", "D"]:
-          return "D", "เสมอ", score_str, calc_leg_multiplier(odds, "D"), False, False
+          return "D", "เสมอ", score_str, calc_leg_multiplier(odds, "D")
         if parts == ["L", "D"] or parts == ["D", "L"]:
-          return "HL", "เสียครึ่ง", score_str, calc_leg_multiplier(odds, "HL"), False, True
+          return "HL", "เสียครึ่ง", score_str, calc_leg_multiplier(odds, "HL")
         if parts == ["L", "L"]:
-          return "L", "แพ้", score_str, calc_leg_multiplier(odds, "L"), False, False
+          return "L", "แพ้", score_str, calc_leg_multiplier(odds, "L")
 
       hcap_num = parse_line_number(raw_line)
       if hcap_num is not None:
@@ -1086,14 +1093,14 @@ def evaluate_raw_result_string(raw_res, choice_text):
             else (a_goals - h_goals + hcap_num)
         )
         if adj_diff >= 0.5:
-          return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W"), False, False
+          return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W")
         if abs(adj_diff - 0.25) < 1e-6:
-          return "HW", "ชนะครึ่ง", score_str, calc_leg_multiplier(odds, "HW"), True, False
+          return "HW", "ชนะครึ่ง", score_str, calc_leg_multiplier(odds, "HW")
         if abs(adj_diff) < 1e-6:
-          return "D", "เสมอ", score_str, calc_leg_multiplier(odds, "D"), False, False
+          return "D", "เสมอ", score_str, calc_leg_multiplier(odds, "D")
         if abs(adj_diff + 0.25) < 1e-6:
-          return "HL", "เสียครึ่ง", score_str, calc_leg_multiplier(odds, "HL"), False, True
-        return "L", "แพ้", score_str, calc_leg_multiplier(odds, "L"), False, False
+          return "HL", "เสียครึ่ง", score_str, calc_leg_multiplier(odds, "HL")
+        return "L", "แพ้", score_str, calc_leg_multiplier(odds, "L")
 
     ou_m = re.match(
         r"^(สูง|ต่ำ)\s+([+-]?\d+(?:\.\d+)?(?:/\d+(?:\.\d+)?)?)", clean_choice
@@ -1116,15 +1123,15 @@ def evaluate_raw_result_string(raw_res, choice_text):
           else:
             parts.append("L")
         if parts == ["W", "D"] or parts == ["D", "W"]:
-          return "HW", "ชนะครึ่ง", score_str, calc_leg_multiplier(odds, "HW"), True, False
+          return "HW", "ชนะครึ่ง", score_str, calc_leg_multiplier(odds, "HW")
         if parts == ["W", "W"]:
-          return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W"), False, False
+          return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W")
         if parts == ["D", "D"]:
-          return "D", "เสมอ", score_str, calc_leg_multiplier(odds, "D"), False, False
+          return "D", "เสมอ", score_str, calc_leg_multiplier(odds, "D")
         if parts == ["L", "D"] or parts == ["D", "L"]:
-          return "HL", "เสียครึ่ง", score_str, calc_leg_multiplier(odds, "HL"), False, True
+          return "HL", "เสียครึ่ง", score_str, calc_leg_multiplier(odds, "HL")
         if parts == ["L", "L"]:
-          return "L", "แพ้", score_str, calc_leg_multiplier(odds, "L"), False, False
+          return "L", "แพ้", score_str, calc_leg_multiplier(odds, "L")
 
       line_num = parse_line_number(raw_line)
       if line_num is not None:
@@ -1134,22 +1141,22 @@ def evaluate_raw_result_string(raw_res, choice_text):
             else (line_num - total_goals)
         )
         if diff >= 0.5:
-          return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W"), False, False
+          return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W")
         if abs(diff - 0.25) < 1e-6:
-          return "HW", "ชนะครึ่ง", score_str, calc_leg_multiplier(odds, "HW"), True, False
+          return "HW", "ชนะครึ่ง", score_str, calc_leg_multiplier(odds, "HW")
         if abs(diff) < 1e-6:
-          return "D", "เสมอ", score_str, calc_leg_multiplier(odds, "D"), False, False
+          return "D", "เสมอ", score_str, calc_leg_multiplier(odds, "D")
         if abs(diff + 0.25) < 1e-6:
-          return "HL", "เสียครึ่ง", score_str, calc_leg_multiplier(odds, "HL"), False, True
-        return "L", "แพ้", score_str, calc_leg_multiplier(odds, "L"), False, False
+          return "HL", "เสียครึ่ง", score_str, calc_leg_multiplier(odds, "HL")
+        return "L", "แพ้", score_str, calc_leg_multiplier(odds, "L")
 
     if h_goals > a_goals:
-      return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W"), False, False
+      return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W")
     if h_goals < a_goals:
-      return "L", "แพ้", score_str, calc_leg_multiplier(odds, "L"), False, False
-    return "D", "เสมอ", score_str, calc_leg_multiplier(odds, "D"), False, False
+      return "L", "แพ้", score_str, calc_leg_multiplier(odds, "L")
+    return "D", "เสมอ", score_str, calc_leg_multiplier(odds, "D")
 
-  return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W"), False, False
+  return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W")
 
 
 def toggle_match_pick(match_row_key, slot_name, payload):
@@ -1295,8 +1302,8 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
         else:
           effective_res = board_res
 
-      st_code, st_th, score_str, leg_mult, is_hw_rule, is_hl_rule = (
-          evaluate_raw_result_string(effective_res, clean_choice)
+      st_code, st_th, score_str, leg_mult = evaluate_raw_result_string(
+          effective_res, clean_choice
       )
       label_prefix = (
           f"{effective_title} — {formatted_choice}"
@@ -1312,9 +1319,9 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
       else:
         if st_code == "L":
           any_full_loss = True
-        if st_code == "HW" or is_hw_rule:
+        if st_code == "HW":
           any_half_win = True
-        if st_code == "HL" or is_hl_rule:
+        if st_code == "HL":
           any_half_loss = True
         actual_mult *= leg_mult
         pick_parts.append(f"{label_prefix}{score_tag} ({st_th})")
@@ -1333,31 +1340,18 @@ def build_grouped_bet_history(bets_df, matches_df, filter_player=None):
       settled_payout_by_player[p_key] = (
           settled_payout_by_player.get(p_key, 0.0) + 0.0
       )
-    elif any_half_loss:
-      # กติกาเสียครึ่ง: บิลเดี่ยวได้ครึ่งของยอดแทง / บิลชุดยอดรวมเหลือครึ่งหนึ่งของยอดรับถ้าเข้าหมด
-      if team_count == 1:
-        actual_payout = slip_stake * 0.5
-      else:
-        actual_payout = est_win * 0.5
-      slip_result_text = "เสียครึ่ง"
-      actual_payout_text = f"{actual_payout:,.2f}"
-      settled_payout_by_player[p_key] = (
-          settled_payout_by_player.get(p_key, 0.0) + actual_payout
-      )
-    elif any_half_win and team_count == 1:
-      actual_payout = slip_stake * 0.5
-      slip_result_text = "ชนะครึ่ง"
-      actual_payout_text = f"{actual_payout:,.2f}"
-      settled_payout_by_player[p_key] = (
-          settled_payout_by_player.get(p_key, 0.0) + actual_payout
-      )
     else:
-      actual_payout = slip_stake * actual_mult
+      # คำนวณยอดรับจริงตามตัวคูณจริงของทุกคู่คูณรวมกัน (รวมทุน)
+      actual_payout = round(slip_stake * actual_mult, 2)
       actual_payout_text = f"{actual_payout:,.2f}"
       settled_payout_by_player[p_key] = (
           settled_payout_by_player.get(p_key, 0.0) + actual_payout
       )
-      if any_half_win:
+      if any_half_loss and any_half_win:
+        slip_result_text = "ได้ครึ่ง / เสียครึ่ง"
+      elif any_half_loss:
+        slip_result_text = "เสียครึ่ง"
+      elif any_half_win:
         slip_result_text = "ชนะครึ่ง"
       elif actual_payout > slip_stake + 1e-6:
         slip_result_text = "ชนะ"
