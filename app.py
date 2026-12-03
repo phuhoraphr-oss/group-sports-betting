@@ -855,7 +855,8 @@ def show_bet_success_dialog(receipt):
     st.rerun()
 
 
-def create_gspread_client():
+@st.cache_resource(show_spinner=False)
+def get_cached_spreadsheet():
   scopes = [
       "https://www.googleapis.com/auth/spreadsheets",
       "https://www.googleapis.com/auth/drive",
@@ -863,32 +864,23 @@ def create_gspread_client():
   if "gcp_service_account" in st.secrets:
     creds_info = dict(st.secrets["gcp_service_account"])
     creds = Credentials.from_service_account_info(creds_info, scopes=scopes)
-    return gspread.authorize(creds)
-
-  if Path(CREDENTIALS_FILE).exists():
+  elif Path(CREDENTIALS_FILE).exists():
     creds = Credentials.from_service_account_file(
         CREDENTIALS_FILE, scopes=scopes
     )
-    return gspread.authorize(creds)
+  else:
+    raise RuntimeError(
+        "ไม่พบข้อมูล [gcp_service_account] ใน Streamlit Secrets และไม่พบไฟล์"
+        " credentials.json"
+    )
 
-  raise RuntimeError(
-      "ไม่พบข้อมูล [gcp_service_account] ใน Streamlit Secrets และไม่พบไฟล์"
-      " credentials.json"
-  )
+  client = gspread.authorize(creds)
+  sh = client.open(SHEET_NAME)
 
-
-def get_spreadsheet(fresh=False):
-  if fresh:
-    st.cache_resource.clear()
-  client = create_gspread_client()
-  return client.open(SHEET_NAME)
-
-
-def ensure_users_worksheet(sh):
   try:
-    ws = sh.worksheet("users")
+    users_ws = sh.worksheet("users")
   except gspread.WorksheetNotFound:
-    ws = sh.add_worksheet(title="users", rows=100, cols=10)
+    users_ws = sh.add_worksheet(title="users", rows=100, cols=10)
     default_rows = [
         USER_COLUMNS,
         ["admin", "ผู้ดูแลระบบ", "9999", DEFAULT_CREDITS, "admin", 0, 0, ""],
@@ -899,66 +891,146 @@ def ensure_users_worksheet(sh):
       default_rows.append(
           [uid, f"สมาชิก {i:02d}", pin, DEFAULT_CREDITS, "user", 0, 0, ""]
       )
-    ws.update("A1", default_rows, value_input_option="USER_ENTERED")
-    return ws
+    users_ws.update("A1", default_rows, value_input_option="USER_ENTERED")
 
-  header = ws.row_values(1)
-  if len(header) < len(USER_COLUMNS):
-    ws.update("A1:H1", [USER_COLUMNS], value_input_option="USER_ENTERED")
-  return ws
-
-
-def ensure_bets_worksheet(sh):
   try:
-    ws = sh.worksheet("bets")
+    matches_ws = sh.worksheet("matches")
   except gspread.WorksheetNotFound:
-    ws = sh.add_worksheet(title="bets", rows=1000, cols=10)
-    ws.update("A1", [BET_COLUMNS], value_input_option="USER_ENTERED")
-  return ws
+    matches_ws = sh.add_worksheet(title="matches", rows=200, cols=20)
+    matches_ws.update("A1", [MATCH_COLUMNS], value_input_option="USER_ENTERED")
+
+  try:
+    bets_ws = sh.worksheet("bets")
+  except gspread.WorksheetNotFound:
+    bets_ws = sh.add_worksheet(title="bets", rows=1000, cols=10)
+    bets_ws.update("A1", [BET_COLUMNS], value_input_option="USER_ENTERED")
+
+  return sh, users_ws, matches_ws, bets_ws
 
 
-def get_worksheets_fresh():
-  sh = get_spreadsheet(fresh=False)
-  users_ws = ensure_users_worksheet(sh)
-  matches_ws = sh.worksheet("matches")
-  bets_ws = ensure_bets_worksheet(sh)
+def get_worksheets_cached():
+  _, users_ws, matches_ws, bets_ws = get_cached_spreadsheet()
   return users_ws, matches_ws, bets_ws
 
 
-def settle_selected_users_keep_history(
-    selected_usernames, deduct_debt_mode="auto_negative"
-):
-  """
-  เคลียร์ยอดเฉพาะ user ที่เลือกใน selected_usernames โดย **ไม่ลบประวัติในชีต bets**
-  - ผู้ที่ไม่ได้ถูกเลือก จะไม่ถูกรีเซ็ต cycle_start_ts หรือยอดใดๆ
-  - ประวัติบิลในชีต bets และประวัติ 7 วันของผู้เล่นยังคงอยู่ครบถ้วน
-  """
-  target_set = {str(u).strip() for u in (selected_usernames or []) if str(u).strip()}
-  if not target_set:
-    return 0
-
-  users_ws, matches_ws, bets_ws = get_worksheets_fresh()
+@st.cache_data(ttl=30, show_spinner=False)
+def fetch_all_sheet_data(cache_buster=0, csv_mtime=0.0):
+  _ = cache_buster, csv_mtime
+  users_ws, matches_ws, bets_ws = get_worksheets_cached()
 
   u_records = users_ws.get_all_records()
-  b_records = bets_ws.get_all_records()
-  m_records = matches_ws.get_all_records()
+  if not u_records:
+    df_u = pd.DataFrame(columns=USER_COLUMNS)
+  else:
+    df_u = pd.DataFrame(u_records)
+    for col in USER_COLUMNS:
+      if col not in df_u.columns:
+        if col in ["settled_payout", "debt_deducted"]:
+          df_u[col] = 0.0
+        elif col == "cycle_start_ts":
+          df_u[col] = ""
+        else:
+          df_u[col] = ""
+    df_u["username"] = df_u["username"].astype(str).str.strip()
+    df_u["display_name"] = df_u["display_name"].astype(str).str.strip()
+    df_u["pin"] = df_u["pin"].astype(str).str.strip()
+    df_u["base_credits"] = pd.to_numeric(
+        df_u["base_credits"], errors="coerce"
+    ).fillna(DEFAULT_CREDITS)
+    df_u["role"] = df_u["role"].astype(str).str.strip().str.lower()
+    df_u.loc[df_u["role"] == "", "role"] = "user"
+    df_u["settled_payout"] = pd.to_numeric(
+        df_u["settled_payout"], errors="coerce"
+    ).fillna(0.0)
+    df_u["debt_deducted"] = pd.to_numeric(
+        df_u["debt_deducted"], errors="coerce"
+    ).fillna(0.0)
+    df_u["cycle_start_ts"] = df_u["cycle_start_ts"].astype(str).str.strip()
 
+  b_records = bets_ws.get_all_records()
   df_b = (
       pd.DataFrame(b_records)
       if b_records
       else pd.DataFrame(columns=BET_COLUMNS)
   )
-  df_m = (
-      pd.DataFrame(m_records)
-      if m_records
-      else pd.DataFrame(columns=MATCH_COLUMNS)
-  )
+  for col in BET_COLUMNS:
+    if col not in df_b.columns:
+      df_b[col] = ""
 
+  m_records = matches_ws.get_all_records()
+  if m_records:
+    df_m = pd.DataFrame(m_records)
+    df_m.columns = [str(c).strip() for c in df_m.columns]
+    for col in MATCH_COLUMNS:
+      if col not in df_m.columns:
+        df_m[col] = ""
+    df_m = df_m[MATCH_COLUMNS].fillna("")
+    df_m = df_m[
+        (df_m["home_team"].astype(str).str.strip() != "")
+        | (df_m["away_team"].astype(str).str.strip() != "")
+    ].reset_index(drop=True)
+  elif MATCHES_CSV_FILE.exists():
+    df_m = pd.read_csv(MATCHES_CSV_FILE, dtype=str).fillna("")
+    df_m.columns = [str(c).strip() for c in df_m.columns]
+    for col in MATCH_COLUMNS:
+      if col not in df_m.columns:
+        df_m[col] = ""
+    df_m = df_m[MATCH_COLUMNS]
+    df_m = df_m[
+        (df_m["home_team"].astype(str).str.strip() != "")
+        | (df_m["away_team"].astype(str).str.strip() != "")
+    ].reset_index(drop=True)
+  else:
+    df_m = pd.DataFrame(columns=MATCH_COLUMNS)
+
+  return df_u, df_b, df_m
+
+
+def append_bets_rows_safe(rows_to_insert):
+  _, _, bets_ws = get_worksheets_cached()
+  bets_ws.append_rows(rows_to_insert, value_input_option="USER_ENTERED")
+
+
+def update_user_base_credit_safe(row_idx_in_sheet, new_base_val):
+  users_ws, _, _ = get_worksheets_cached()
+  users_ws.update_cell(row_idx_in_sheet, 4, int(new_base_val))
+
+
+def get_csv_mtime():
+  return MATCHES_CSV_FILE.stat().st_mtime if MATCHES_CSV_FILE.exists() else 0.0
+
+
+def save_matches_everywhere(df_matches):
+  clean_df = df_matches[MATCH_COLUMNS].fillna("")
+  try:
+    clean_df.to_csv(MATCHES_CSV_FILE, index=False, encoding="utf-8-sig")
+  except OSError:
+    pass
+  rows_to_write = [MATCH_COLUMNS] + clean_df.values.tolist()
+  _, matches_ws, _ = get_worksheets_cached()
+  matches_ws.clear()
+  matches_ws.update("A1", rows_to_write, value_input_option="USER_ENTERED")
+
+
+def settle_selected_users_keep_history(
+    selected_usernames,
+    df_users_cur,
+    df_bets_cur,
+    df_matches_cur,
+    deduct_debt_mode="auto_negative",
+):
+  target_set = {
+      str(u).strip() for u in (selected_usernames or []) if str(u).strip()
+  }
+  if not target_set:
+    return 0
+
+  users_ws, _, _ = get_worksheets_cached()
   now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
   cleared_count = 0
 
   rows_to_update = []
-  for u_r in u_records:
+  for _, u_r in df_users_cur.iterrows():
     uname = str(u_r.get("username", "")).strip()
     disp = str(u_r.get("display_name", "")).strip() or uname
     pin = str(u_r.get("pin", "")).strip()
@@ -971,7 +1043,7 @@ def settle_selected_users_keep_history(
     if uname in target_set:
       cycle_dt = parse_timestamp_dt(cycle_start)
       _, used_map, settled_map = build_grouped_bet_history(
-          df_b, df_m, filter_player=None, after_dt=cycle_dt
+          df_bets_cur, df_matches_cur, filter_player=None, after_dt=cycle_dt
       )
       p_k = norm_key(disp)
       u_k = norm_key(uname)
@@ -1015,141 +1087,6 @@ def settle_selected_users_keep_history(
     )
 
   return cleared_count
-
-
-@st.cache_data(ttl=15, show_spinner=False)
-def fetch_cached_users_and_bets(cache_buster=0):
-  _ = cache_buster
-  users_ws, _, bets_ws = get_worksheets_fresh()
-
-  u_records = users_ws.get_all_records()
-  if not u_records:
-    df_u = pd.DataFrame(columns=USER_COLUMNS)
-  else:
-    df_u = pd.DataFrame(u_records)
-    for col in USER_COLUMNS:
-      if col not in df_u.columns:
-        if col in ["settled_payout", "debt_deducted"]:
-          df_u[col] = 0.0
-        elif col == "cycle_start_ts":
-          df_u[col] = ""
-        else:
-          df_u[col] = ""
-    df_u["username"] = df_u["username"].astype(str).str.strip()
-    df_u["display_name"] = df_u["display_name"].astype(str).str.strip()
-    df_u["pin"] = df_u["pin"].astype(str).str.strip()
-    df_u["base_credits"] = pd.to_numeric(
-        df_u["base_credits"], errors="coerce"
-    ).fillna(DEFAULT_CREDITS)
-    df_u["role"] = df_u["role"].astype(str).str.strip().str.lower()
-    df_u.loc[df_u["role"] == "", "role"] = "user"
-    df_u["settled_payout"] = pd.to_numeric(
-        df_u["settled_payout"], errors="coerce"
-    ).fillna(0.0)
-    df_u["debt_deducted"] = pd.to_numeric(
-        df_u["debt_deducted"], errors="coerce"
-    ).fillna(0.0)
-    df_u["cycle_start_ts"] = df_u["cycle_start_ts"].astype(str).str.strip()
-
-  b_records = bets_ws.get_all_records()
-  df_b = (
-      pd.DataFrame(b_records)
-      if b_records
-      else pd.DataFrame(columns=BET_COLUMNS)
-  )
-  for col in BET_COLUMNS:
-    if col not in df_b.columns:
-      df_b[col] = ""
-  return df_u, df_b
-
-
-def load_matches_from_sheet_df():
-  _, matches_ws, _ = get_worksheets_fresh()
-  records = matches_ws.get_all_records()
-  if not records:
-    return pd.DataFrame(columns=MATCH_COLUMNS)
-  df = pd.DataFrame(records)
-  df.columns = [str(c).strip() for c in df.columns]
-  for col in MATCH_COLUMNS:
-    if col not in df.columns:
-      df[col] = ""
-  df = df[MATCH_COLUMNS].fillna("")
-  df = df[
-      (df["home_team"].astype(str).str.strip() != "")
-      | (df["away_team"].astype(str).str.strip() != "")
-  ]
-  return df.reset_index(drop=True)
-
-
-@st.cache_data(ttl=15, show_spinner=False)
-def load_matches_cached(csv_mtime, fallback_buster=0):
-  _ = csv_mtime, fallback_buster
-  try:
-    sheet_df = load_matches_from_sheet_df()
-    if not sheet_df.empty:
-      return sheet_df
-  except Exception:
-    pass
-
-  if MATCHES_CSV_FILE.exists():
-    df = pd.read_csv(MATCHES_CSV_FILE, dtype=str).fillna("")
-    df.columns = [str(c).strip() for c in df.columns]
-    for col in MATCH_COLUMNS:
-      if col not in df.columns:
-        df[col] = ""
-    df = df[MATCH_COLUMNS]
-    df = df[
-        (df["home_team"].astype(str).str.strip() != "")
-        | (df["away_team"].astype(str).str.strip() != "")
-    ]
-    return df.reset_index(drop=True)
-
-  return pd.DataFrame(columns=MATCH_COLUMNS)
-
-
-def append_bets_rows_safe(rows_to_insert):
-  try:
-    _, _, bets_ws = get_worksheets_fresh()
-    header = bets_ws.row_values(1)
-    if len(header) < len(BET_COLUMNS):
-      bets_ws.update("A1:G1", [BET_COLUMNS], value_input_option="USER_ENTERED")
-    bets_ws.append_rows(rows_to_insert, value_input_option="USER_ENTERED")
-  except Exception:
-    sh = get_spreadsheet(fresh=True)
-    bets_ws = ensure_bets_worksheet(sh)
-    bets_ws.append_rows(rows_to_insert, value_input_option="USER_ENTERED")
-
-
-def update_user_base_credit_safe(row_idx_in_sheet, new_base_val):
-  try:
-    users_ws, _, _ = get_worksheets_fresh()
-    users_ws.update_cell(row_idx_in_sheet, 4, int(new_base_val))
-  except Exception:
-    sh = get_spreadsheet(fresh=True)
-    users_ws = ensure_users_worksheet(sh)
-    users_ws.update_cell(row_idx_in_sheet, 4, int(new_base_val))
-
-
-def get_csv_mtime():
-  return MATCHES_CSV_FILE.stat().st_mtime if MATCHES_CSV_FILE.exists() else 0.0
-
-
-def save_matches_everywhere(df_matches):
-  clean_df = df_matches[MATCH_COLUMNS].fillna("")
-  try:
-    clean_df.to_csv(MATCHES_CSV_FILE, index=False, encoding="utf-8-sig")
-  except OSError:
-    pass
-  rows_to_write = [MATCH_COLUMNS] + clean_df.values.tolist()
-  try:
-    _, matches_ws, _ = get_worksheets_fresh()
-    matches_ws.clear()
-    matches_ws.update("A1", rows_to_write, value_input_option="USER_ENTERED")
-  except Exception:
-    sh = get_spreadsheet(fresh=True)
-    matches_ws = sh.worksheet("matches")
-    matches_ws.clear()
-    matches_ws.update("A1", rows_to_write, value_input_option="USER_ENTERED")
 
 
 def normalize_team_name(name):
@@ -1675,7 +1612,7 @@ def render_slips_dataframe(df_slips):
 
 
 def recalculate_users_from_matches(df_matches, df_bets, df_users):
-  users_ws, _, bets_ws = get_worksheets_fresh()
+  users_ws, _, bets_ws = get_worksheets_cached()
 
   match_lookup = {}
   if (
@@ -1870,11 +1807,8 @@ try:
     else:
       clear_login_query_param()
 
-  df_users, df_bets = fetch_cached_users_and_bets(
-      st.session_state.data_cache_buster
-  )
-  df_matches = load_matches_cached(
-      get_csv_mtime(), st.session_state.data_cache_buster
+  df_users, df_bets, df_matches = fetch_all_sheet_data(
+      st.session_state.data_cache_buster, get_csv_mtime()
   )
 
   if st.session_state.logged_in_user is not None and not df_users.empty:
@@ -2058,9 +1992,8 @@ try:
             use_container_width=True,
         ):
           try:
-            fresh_matches = load_matches_from_sheet_df()
             df_users, df_bets = recalculate_users_from_matches(
-                fresh_matches, df_bets, df_users
+                df_matches, df_bets, df_users
             )
             st.cache_data.clear()
             st.session_state.data_cache_buster += 1
@@ -2120,7 +2053,11 @@ try:
               else "none"
           )
           done_cnt = settle_selected_users_keep_history(
-              chosen_unames, deduct_debt_mode=mode_code
+              chosen_unames,
+              df_users,
+              df_bets,
+              df_matches,
+              deduct_debt_mode=mode_code,
           )
           st.session_state.selected_picks_by_match = {}
           st.cache_data.clear()
