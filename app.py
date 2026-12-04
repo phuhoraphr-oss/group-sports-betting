@@ -863,21 +863,34 @@ def _normalize_now_th(now_dt=None):
 
 
 def get_match_lock_status(match_time_str, result_str, now_dt=None, cutoff_minutes=0):
+  from zoneinfo import ZoneInfo
+
+  tz_th = ZoneInfo("Asia/Bangkok")
+
   res_clean = str(result_str or "").strip()
   if res_clean and res_clean not in ["-", "รอแข่ง", "รอผล"]:
     return True, "จบการแข่งแล้ว"
 
-  now_th = _normalize_now_th(now_dt)
+  if now_dt is None:
+    now_th = datetime.now(tz_th)
+  elif getattr(now_dt, "tzinfo", None) is None:
+    now_th = now_dt.replace(tzinfo=tz_th)
+  else:
+    now_th = now_dt.astimezone(tz_th)
+
   deadline_dt = parse_deadline(match_time_str, now_dt=now_th)
 
   if deadline_dt is not None:
-    if deadline_dt.tzinfo is None:
-      deadline_dt = deadline_dt.replace(tzinfo=TZ_TH)
+    if getattr(deadline_dt, "tzinfo", None) is None:
+      deadline_dt = deadline_dt.replace(tzinfo=tz_th)
     else:
-      deadline_dt = deadline_dt.astimezone(TZ_TH)
+      deadline_dt = deadline_dt.astimezone(tz_th)
 
-    # กันกรณี parse_deadline คืนเวลาเช้ามืด (00:00 - 06:59) ของวันนี้ ทั้งที่ตอนนี้อยู่ช่วงบ่าย/เย็น/ค่ำ (12:00+)
-    if deadline_dt.hour < 7 and now_th.hour >= 12 and deadline_dt.date() == now_th.date():
+    if (
+        deadline_dt.hour < 7
+        and now_th.hour >= 12
+        and deadline_dt.date() == now_th.date()
+    ):
       deadline_dt = deadline_dt + timedelta(days=1)
 
     effective_deadline = deadline_dt - timedelta(minutes=cutoff_minutes)
