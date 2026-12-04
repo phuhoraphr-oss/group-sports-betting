@@ -8,6 +8,7 @@ import re
 import threading
 import time
 import uuid
+from zoneinfo import ZoneInfo
 import gspread
 from gspread.exceptions import APIError
 from google.oauth2.service_account import Credentials
@@ -412,6 +413,7 @@ BASE_URL = "https://apiv3.apifootball.com/"
 
 WIDE_GAP = "\u00A0\u00A0\u00A0\u00A0"
 _SHEET_IO_LOCK = threading.Lock()
+TZ_TH = ZoneInfo("Asia/Bangkok")
 
 MATCH_COLUMNS = [
     "match_id",
@@ -563,6 +565,14 @@ COMMON_CLUB_STOPWORDS = {
     "ทีม",
     "สโมสร",
 }
+
+
+def _now_th(now_dt=None):
+  if now_dt is None:
+    return datetime.now(TZ_TH)
+  if getattr(now_dt, "tzinfo", None) is None:
+    return now_dt.replace(tzinfo=TZ_TH)
+  return now_dt.astimezone(TZ_TH)
 
 
 def call_with_retry(func, retries=3, base_delay=0.6):
@@ -796,12 +806,11 @@ def build_spaced_button_text(prefix_label, line_str, odds_str):
 
 
 def parse_deadline(time_val, now_dt=None):
-  text = str(time_val).strip()
+  text = str(time_val or "").strip()
   if not text:
     return None
 
-  if now_dt is None:
-    now_dt = datetime.now()
+  ref_now = _now_th(now_dt)
 
   formats = [
       "%Y-%m-%d %H:%M:%S",
@@ -816,6 +825,7 @@ def parse_deadline(time_val, now_dt=None):
   for fmt in formats:
     try:
       parsed_dt = datetime.strptime(text, fmt)
+      aware_dt = parsed_dt.replace(tzinfo=TZ_TH)
       if (
           fmt
           in [
@@ -826,78 +836,51 @@ def parse_deadline(time_val, now_dt=None):
               "%m/%d/%Y %H:%M:%S",
               "%m/%d/%Y %H:%M",
           ]
-          and parsed_dt.date() == now_dt.date()
-          and parsed_dt.hour < 6
-          and now_dt.hour >= 12
+          and aware_dt.date() == ref_now.date()
+          and aware_dt.hour < 7
+          and ref_now.hour >= 12
       ):
-        return parsed_dt + timedelta(days=1)
-      return parsed_dt
+        return aware_dt + timedelta(days=1)
+      return aware_dt
     except ValueError:
       continue
 
   for hm_fmt in ["%H:%M:%S", "%H:%M"]:
     try:
       parsed_hm = datetime.strptime(text, hm_fmt).time()
-      candidate = datetime.combine(now_dt.date(), parsed_hm)
-      if parsed_hm.hour < 6 and now_dt.hour >= 12:
-        return candidate + timedelta(days=1)
-      return candidate
+      target_date = ref_now.date()
+      if parsed_hm.hour < 7 and ref_now.hour >= 12:
+        target_date = target_date + timedelta(days=1)
+      return datetime.combine(target_date, parsed_hm, tzinfo=TZ_TH)
     except ValueError:
       continue
 
   return None
 
 
-from datetime import datetime, time, timedelta
-from zoneinfo import ZoneInfo
-
-TZ_TH = ZoneInfo("Asia/Bangkok")
-
-
-def _normalize_now_th(now_dt=None):
-  if now_dt is None:
-    return datetime.now(TZ_TH)
-  if now_dt.tzinfo is None:
-    return now_dt.replace(tzinfo=TZ_TH)
-  return now_dt.astimezone(TZ_TH)
-
-
 def get_match_lock_status(match_time_str, result_str, now_dt=None, cutoff_minutes=0):
-  from zoneinfo import ZoneInfo
-
-  tz_th = ZoneInfo("Asia/Bangkok")
-
   res_clean = str(result_str or "").strip()
   if res_clean and res_clean not in ["-", "รอแข่ง", "รอผล"]:
     return True, "จบการแข่งแล้ว"
 
-  if now_dt is None:
-    now_th = datetime.now(tz_th)
-  elif getattr(now_dt, "tzinfo", None) is None:
-    now_th = now_dt.replace(tzinfo=tz_th)
-  else:
-    now_th = now_dt.astimezone(tz_th)
-
+  now_th = _now_th(now_dt)
   deadline_dt = parse_deadline(match_time_str, now_dt=now_th)
 
   if deadline_dt is not None:
-    if getattr(deadline_dt, "tzinfo", None) is None:
-      deadline_dt = deadline_dt.replace(tzinfo=tz_th)
-    else:
-      deadline_dt = deadline_dt.astimezone(tz_th)
-
+    deadline_th = _now_th(deadline_dt)
     if (
-        deadline_dt.hour < 7
+        deadline_th.hour < 7
         and now_th.hour >= 12
-        and deadline_dt.date() == now_th.date()
+        and deadline_th.date() == now_th.date()
     ):
-      deadline_dt = deadline_dt + timedelta(days=1)
+      deadline_th = deadline_th + timedelta(days=1)
 
-    effective_deadline = deadline_dt - timedelta(minutes=cutoff_minutes)
+    effective_deadline = deadline_th - timedelta(minutes=cutoff_minutes)
     if now_th >= effective_deadline:
       return True, "หมดเวลาแทง"
 
   return False, ""
+
 
 @st.dialog("เดิมพันสำเร็จ")
 def show_bet_success_dialog(receipt):
@@ -1144,7 +1127,7 @@ def update_user_credit_with_log_safe(
     admin_name,
     note_text="",
 ):
-  now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+  now_str = _now_th().strftime("%Y-%m-%d %H:%M:%S")
   log_row = [
       now_str,
       str(target_username).strip(),
@@ -1168,7 +1151,9 @@ def update_user_credit_with_log_safe(
     )
 
 
-def build_credit_log_display_df(df_logs, filter_username=None, filter_display_name=None, after_dt=None):
+def build_credit_log_display_df(
+    df_logs, filter_username=None, filter_display_name=None, after_dt=None
+):
   if df_logs is None or df_logs.empty:
     return pd.DataFrame(), 0.0
 
@@ -1262,7 +1247,7 @@ def settle_selected_users_keep_history(
   if not target_set:
     return 0
 
-  now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+  now_str = _now_th().strftime("%Y-%m-%d %H:%M:%S")
   cleared_count = 0
 
   rows_to_update = []
@@ -1481,7 +1466,7 @@ def evaluate_raw_result_string(raw_res, choice_text):
               if side == "เจ้าบ้าน"
               else (a_goals - h_goals + sub_v)
           )
-          if adj > 0.05:
+            if adj > 0.05:
             parts.append("W")
           elif abs(adj) <= 0.05:
             parts.append("D")
@@ -1678,7 +1663,7 @@ def build_grouped_bet_history(
   used_credits_by_player = {}
   settled_payout_by_player = {}
   cutoff_days_dt = (
-      datetime.now() - timedelta(days=int(within_days))
+      _now_th().replace(tzinfo=None) - timedelta(days=int(within_days))
       if within_days is not None
       else None
   )
@@ -1945,7 +1930,7 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
 
 
 def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
-  today = datetime.now().date()
+  today = _now_th().date()
   from_str = (today - timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
   to_str = (today + timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
 
@@ -2516,7 +2501,7 @@ try:
         render_slips_dataframe(df_all_slips)
 
   board_col, slip_col = st.columns([7, 3])
-  now_dt = datetime.now()
+  now_dt = _now_th()
 
   with board_col:
     st.markdown(
@@ -2791,7 +2776,7 @@ try:
           disabled=not can_submit,
           use_container_width=True,
       ):
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        now_str = _now_th().strftime("%Y-%m-%d %H:%M:%S")
         slip_id = uuid.uuid4().hex[:8].upper()
         rows_to_append = []
         receipt_items = []
