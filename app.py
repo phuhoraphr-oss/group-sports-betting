@@ -783,9 +783,10 @@ def format_line_unsigned(line_val):
     return raw
   num = abs(float(num_match.group(1)))
   frac = num % 1
-if abs(frac - 0.25) < 1e-6 or abs(frac - 0.75) < 1e-6:
-  return f"{num:.2f}"
-return f"{num:.1f}".rstrip("0").rstrip(".")
+  if abs(frac - 0.25) < 1e-6 or abs(frac - 0.75) < 1e-6:
+    return f"{num:.2f}"
+  return f"{num:.1f}".rstrip("0").rstrip(".")
+ 
 
 
 def format_odds_clean(odds_val):
