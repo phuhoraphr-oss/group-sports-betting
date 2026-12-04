@@ -33,7 +33,7 @@ st.markdown(
         }
 
         .stApp {
-            background-color: #f1f5f9;
+            background-color: #f4f8fc;
             color: #0f172a;
         }
         .stApp p, .stApp span, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp div {
@@ -393,6 +393,37 @@ st.markdown(
                 min-height: 2.55rem;
             }
         }
+       .stButton > button {
+  background-color: #ffffff !important;
+  color: #0f4c81 !important;
+  border: 1.5px solid #38bdf8 !important;
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+}
+
+.stButton > button:hover {
+  background-color: #e0f2fe !important;
+  border-color: #0284c7 !important;
+  color: #0c4a6e !important;
+}
+
+[data-testid="stExpander"] {
+  background-color: #ffffff !important;
+  border: 1px solid #bae6fd !important;
+  border-radius: 10px !important;
+}
+
+[data-testid="stExpander"] summary {
+  color: #0f4c81 !important;
+  font-weight: 600 !important;
+}
+
+.market-group-title {
+  color: #0f4c81 !important;
+  border-left: 4px solid #0284c7 !important;
+  padding-left: 10px !important;
+  font-weight: 700 !important;
+} 
     </style>
     """,
     unsafe_allow_html=True,
