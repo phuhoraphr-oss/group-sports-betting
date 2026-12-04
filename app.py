@@ -1466,7 +1466,7 @@ def evaluate_raw_result_string(raw_res, choice_text):
               if side == "เจ้าบ้าน"
               else (a_goals - h_goals + sub_v)
           )
-            if adj > 0.05:
+          if adj > 0.05:
             parts.append("W")
           elif abs(adj) <= 0.05:
             parts.append("D")
