@@ -848,20 +848,43 @@ def parse_deadline(time_val, now_dt=None):
   return None
 
 
-def get_match_lock_status(match_time_str, result_str, now_dt=None):
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+TZ_TH = ZoneInfo("Asia/Bangkok")
+
+
+def _normalize_now_th(now_dt=None):
+  if now_dt is None:
+    return datetime.now(TZ_TH)
+  if now_dt.tzinfo is None:
+    return now_dt.replace(tzinfo=TZ_TH)
+  return now_dt.astimezone(TZ_TH)
+
+
+def get_match_lock_status(match_time_str, result_str, now_dt=None, cutoff_minutes=0):
   res_clean = str(result_str or "").strip()
   if res_clean and res_clean not in ["-", "รอแข่ง", "รอผล"]:
     return True, "จบการแข่งแล้ว"
 
-  if now_dt is None:
-    now_dt = datetime.now()
+  now_th = _normalize_now_th(now_dt)
+  deadline_dt = parse_deadline(match_time_str, now_dt=now_th)
 
-  deadline_dt = parse_deadline(match_time_str, now_dt=now_dt)
-  if deadline_dt is not None and now_dt >= deadline_dt:
-    return True, "หมดเวลาแทง"
+  if deadline_dt is not None:
+    if deadline_dt.tzinfo is None:
+      deadline_dt = deadline_dt.replace(tzinfo=TZ_TH)
+    else:
+      deadline_dt = deadline_dt.astimezone(TZ_TH)
+
+    # กันกรณี parse_deadline คืนเวลาเช้ามืด (00:00 - 06:59) ของวันนี้ ทั้งที่ตอนนี้อยู่ช่วงบ่าย/เย็น/ค่ำ (12:00+)
+    if deadline_dt.hour < 7 and now_th.hour >= 12 and deadline_dt.date() == now_th.date():
+      deadline_dt = deadline_dt + timedelta(days=1)
+
+    effective_deadline = deadline_dt - timedelta(minutes=cutoff_minutes)
+    if now_th >= effective_deadline:
+      return True, "หมดเวลาแทง"
 
   return False, ""
-
 
 @st.dialog("เดิมพันสำเร็จ")
 def show_bet_success_dialog(receipt):
