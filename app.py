@@ -799,7 +799,7 @@ def format_line_signed(line_val, force_opposite_sign=False):
     return "0.0"
   sign_str = "+" if num > 0 else "-"
   val_abs = abs(num)
-    frac = val_abs % 1
+frac = val_abs % 1
     if abs(frac - 0.25) < 1e-6 or abs(frac - 0.75) < 1e-6:
       return f"{sign_str}{val_abs:.2f}"
     return f"{sign_str}{val_abs:.1f}"
