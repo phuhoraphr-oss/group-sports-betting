@@ -804,7 +804,6 @@ def format_line_signed(line_val, force_opposite_sign=False):
       return f"{sign_str}{val_abs:.2f}"
     return f"{sign_str}{val_abs:.1f}"
 
-
 def format_line_unsigned(line_val):
   raw = strip_stars_and_spaces(line_val)
   if not raw:
