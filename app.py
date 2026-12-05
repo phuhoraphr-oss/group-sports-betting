@@ -2718,33 +2718,36 @@ try:
   board_col, slip_col = st.columns([7, 3])
   now_dt = _now_th()
 
-  with board_col:
-import base64
 
-            logo_b64 = ""
-            for _p in ["logo.png", "assets/logo.png"]:
-              if os.path.exists(_p):
-                with open(_p, "rb") as _f:
-                  logo_b64 = base64.b64encode(_f.read()).decode("utf-8")
-                break
+with board_col:
+    import base64
 
-            _logo_html = (
-                f'<img src="data:image/jpeg;base64,{logo_b64}"'
-                ' style="width:56px;height:56px;object-fit:contain;border-radius:10px;"'
-                " />"
-                if logo_b64
-                else "⚽"
-            )
+    logo_b64 = ""
 
-            st.markdown(
-                f"""
-                <div class="brand-header" style="background:transparent !important;box-shadow:none !important;border:none !important;">
-                    <div class="brand-logo-box" style="background:transparent !important;border:none !important;box-shadow:none !important;">{_logo_html}</div>
-                    <div class="brand-title">รายการแข่งขันฟุตบอล</div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+    for _p in ["logo.png", "assets/logo.png"]:
+        if os.path.exists(_p):
+            with open(_p, "rb") as _f:
+                logo_b64 = base64.b64encode(_f.read()).decode("utf-8")
+            break
+
+    _logo_html = (
+        f'<img src="data:image/png;base64,{logo_b64}"'
+        ' style="width:56px;height:56px;object-fit:contain;border-radius:10px;"'
+        '/>'
+        if logo_b64
+        else "⚽"
+    )
+
+    st.markdown(
+        f"""
+        <div class="brand-header" style="background:transparent !important;box-shadow:none !important;border:none !important;">
+            <div class="brand-logo-box" style="background:transparent !important;border:none !important;box-shadow:none !important;">{_logo_html}</div>
+            <div class="brand-title">รายการแข่งขันฟุตบอล</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
     if df_matches.empty:
       st.info(
           "ยังไม่มีข้อมูลรายการแข่งขัน เพิ่มคู่แข่งในไฟล์ matches.csv หรือแท็บ"
