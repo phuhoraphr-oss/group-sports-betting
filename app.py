@@ -2217,7 +2217,7 @@ try:
     clear_login_query_param()
     st.rerun()
 
-st.markdown(f"**เครดิตคงเหลือ: {remaining_credits_display} เครดิต**")
+  st.markdown(f"**เครดิตคงเหลือ: {remaining_credits_display} เครดิต**")
     if str(active_player_name or "").strip():
       st.caption(f"ชื่อสมาชิก: {str(active_player_name).strip()}")
         
