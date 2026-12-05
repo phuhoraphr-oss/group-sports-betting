@@ -2719,7 +2719,7 @@ try:
   now_dt = _now_th()
 
   with board_col:
- import base64
+  import base64
 
             logo_b64 = ""
             for _p in ["logo.png", "assets/logo.png"]:
