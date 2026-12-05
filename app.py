@@ -2217,16 +2217,10 @@ try:
     clear_login_query_param()
     st.rerun()
 
-    st.markdown(
-        f'<div class="credit-plain-text">เครดิตคงเหลือ:'
-        f' {remaining_credits_display} เครดิต</div>',
-        unsafe_allow_html=True,
-    )
+st.markdown(f"**เครดิตคงเหลือ: {remaining_credits_display} เครดิต**")
     if str(active_player_name or "").strip():
-      st.markdown(
-          f'<div class="credit-plain-text">{html.escape(str(active_player_name).strip())}</div>',
-          unsafe_allow_html=True,
-      )
+      st.caption(f"ชื่อสมาชิก: {str(active_player_name).strip()}")
+        
   if is_admin:
     with st.expander(
         "หลังบ้านผู้ดูแลระบบ: ดึงสกอร์จาก API + สถิติรอบ/30วัน + เคลียร์ยอด + Log เครดิต",
