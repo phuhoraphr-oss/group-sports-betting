@@ -2217,10 +2217,39 @@ try:
     clear_login_query_param()
     st.rerun()
 
-  st.markdown(
-      f'<div class="credit-plain-text">เครดิตคงเหลือ: {remaining_credits_display} เครดิต</div>',
-      unsafe_allow_html=True,
-  )
+    st.markdown(
+        f'<div class="credit-plain-text">เครดิตคงเหลือ:'
+        f' {remaining_credits_display} เครดิต</div>',
+        unsafe_allow_html=True,
+    )
+    _member_name = ""
+    for _key in [
+        "player_name",
+        "display_name",
+        "member_name",
+        "current_player_name",
+        "ชื่อสมาชิก",
+    ]:
+      _val = st.session_state.get(_key)
+      if isinstance(_val, str) and _val.strip():
+        _member_name = _val.strip()
+        break
+    if not _member_name:
+      for _var_name in [
+          "current_player_name",
+          "player_name",
+          "display_name",
+          "member_name",
+      ]:
+        _val = globals().get(_var_name)
+        if isinstance(_val, str) and _val.strip():
+          _member_name = _val.strip()
+          break
+    if _member_name:
+      st.markdown(
+          f'<div class="credit-plain-text">{html.escape(_member_name)}</div>',
+          unsafe_allow_html=True,
+      )
 
   if is_admin:
     with st.expander(
