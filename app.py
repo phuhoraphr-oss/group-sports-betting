@@ -34,7 +34,7 @@ st.markdown(
         }
 
         .stApp {
-            background-color: #f4f8fc;
+            background-color: #E6F2FA;
             color: #0f172a;
         }
         .stApp p, .stApp span, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp div {
