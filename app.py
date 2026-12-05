@@ -2525,68 +2525,133 @@ try:
         )
 
       st.markdown("**ประวัติการแทงทั้งหมดในชีท (เก็บข้อมูลย้อนหลังทั้งหมด)**")
-    player_options = ["ทั้งหมด"]
-    if not df_bets.empty:
-      for col_name in ["ผู้แทง", "player", "username", "ชื่อสมาชิก"]:
-        if col_name in df_bets.columns:
-          vals = (
-              df_bets[col_name]
-              .dropna()
-              .astype(str)
-              .str.strip()
-          )
-          vals = sorted([v for v in vals.unique().tolist() if v])
-          if vals:
-            player_options.extend(vals)
-            break
-
-    selected_player = st.selectbox(
-        "เลือกดูประวัติตามสมาชิก",
-        options=player_options,
-        key="admin_history_player_filter",
+    df_raw_slips, _, _ = build_grouped_bet_history(
+        df_bets, df_matches, filter_player=None
     )
-    player_filter_arg = None if selected_player == "ทั้งหมด" else selected_player
 
-    df_all_slips, _, _ = build_grouped_bet_history(
-        df_bets, df_matches, filter_player=player_filter_arg
-    )
-    if df_all_slips.empty:
+    if df_raw_slips.empty:
       st.info("ยังไม่มีประวัติการแทงในระบบครับ")
     else:
-      df_sorted_slips = df_all_slips.copy()
-      if "เวลา" in df_sorted_slips.columns:
-        df_sorted_slips["_sort_dt"] = pd.to_datetime(
-            df_sorted_slips["เวลา"], errors="coerce"
+      name_col = None
+      for c in ["ผู้แทง", "ชื่อสมาชิก", "display_name"]:
+        if c in df_raw_slips.columns:
+          name_col = c
+          break
+
+      user_col = None
+      for c in ["username", "user", "login_user"]:
+        if c in df_raw_slips.columns:
+          user_col = c
+          break
+
+      user_to_name = {}
+      name_to_user = {}
+      if not df_bets.empty:
+        b_user_col = next(
+            (c for c in ["username", "user", "login_user"] if c in df_bets.columns),
+            None,
         )
-        df_sorted_slips = df_sorted_slips.sort_values(
-            by="_sort_dt", ascending=False, na_position="last"
-        ).drop(columns=["_sort_dt"])
+        b_name_col = next(
+            (c for c in ["ผู้แทง", "ชื่อสมาชิก", "player", "display_name"] if c in df_bets.columns),
+            None,
+        )
+        if b_user_col and b_name_col:
+          for _, r in df_bets[[b_user_col, b_name_col]].dropna(how="all").iterrows():
+            u = str(r.get(b_user_col) or "").strip()
+            n = str(r.get(b_name_col) or "").strip()
+            if u and n:
+              user_to_name[u] = n
+              name_to_user[n] = u
+
+      option_to_filter = {"ทั้งหมด": None}
+      seen_labels = {"ทั้งหมด"}
+
+      for _, row in df_raw_slips.iterrows():
+        n_val = str(row.get(name_col) or "").strip() if name_col else ""
+        u_val = str(row.get(user_col) or "").strip() if user_col else ""
+        if not u_val and n_val in name_to_user:
+          u_val = name_to_user[n_val]
+        if not n_val and u_val in user_to_name:
+          n_val = user_to_name[u_val]
+
+        if n_val and u_val and n_val != u_val:
+          label = f"{n_val} ({u_val})"
+        elif u_val:
+          label = u_val
+        elif n_val:
+          label = n_val
+        else:
+          continue
+
+        if label not in seen_labels:
+          seen_labels.add(label)
+          option_to_filter[label] = ("user", u_val) if u_val else ("name", n_val)
+
+      player_options = ["ทั้งหมด"] + sorted(
+          [k for k in option_to_filter.keys() if k != "ทั้งหมด"]
+      )
+
+      selected_player = st.selectbox(
+          "เลือกดูประวัติตามสมาชิก",
+          options=player_options,
+          key="admin_history_player_filter",
+      )
+
+      df_filtered = df_raw_slips.copy()
+      target = option_to_filter.get(selected_player)
+      if target is not None:
+        mode, val = target
+        if mode == "user" and user_col:
+          df_filtered = df_filtered[
+              df_filtered[user_col].astype(str).str.strip() == val
+          ]
+        elif mode == "user" and name_col:
+          mapped_names = {n for n, u in name_to_user.items() if u == val}
+          mapped_names.add(val)
+          df_filtered = df_filtered[
+              df_filtered[name_col].astype(str).str.strip().isin(mapped_names)
+          ]
+        elif mode == "name" and name_col:
+          df_filtered = df_filtered[
+              df_filtered[name_col].astype(str).str.strip() == val
+          ]
+
+      if df_filtered.empty:
+        st.info(f"ไม่พบประวัติการแทงของ {selected_player} ครับ")
       else:
-        df_sorted_slips = df_sorted_slips.iloc[::-1]
+        if "เวลา" in df_filtered.columns:
+          df_filtered["_sort_dt"] = pd.to_datetime(
+              df_filtered["เวลา"], errors="coerce"
+          )
+          df_filtered = df_filtered.sort_values(
+              by="_sort_dt", ascending=False, na_position="last"
+          ).drop(columns=["_sort_dt"])
+        else:
+          df_filtered = df_filtered.iloc[::-1]
 
-      df_sorted_slips = df_sorted_slips.reset_index(drop=True)
-      page_size = 10
-      total_rows = len(df_sorted_slips)
-      total_pages = max(1, (total_rows + page_size - 1) // page_size)
+        df_filtered = df_filtered.reset_index(drop=True)
+        page_size = 10
+        total_rows = len(df_filtered)
+        total_pages = max(1, (total_rows + page_size - 1) // page_size)
 
-      col_p1, col_p2, col_p3 = st.columns([2, 2, 3])
-      with col_p1:
-        current_page = st.number_input(
-            "หน้า",
-            min_value=1,
-            max_value=total_pages,
-            value=1,
-            step=1,
-            key="admin_history_page_num",
-        )
-      with col_p2:
-        st.caption(f"หน้า {current_page} / {total_pages}")
-      with col_p3:
-        st.caption(f"ทั้งหมด {total_rows} รายการ (แสดงทีละ {page_size} รายการ)")
+        col_p1, col_p2, col_p3 = st.columns([2, 2, 3])
+        with col_p1:
+          current_page = st.number_input(
+              "หน้า",
+              min_value=1,
+              max_value=total_pages,
+              value=1,
+              step=1,
+              key="admin_history_page_num",
+          )
+        with col_p2:
+          st.caption(f"หน้า {current_page} / {total_pages}")
+        with col_p3:
+          st.caption(f"ทั้งหมด {total_rows} รายการ (แสดงทีละ {page_size} รายการ)")
 
-      start_idx = (current_page - 1) * page_size
-      end_idx = start_idx + page_size
-      render_slips_dataframe(df_sorted_slips.iloc[start_idx:end_idx])
+        start_idx = (current_page - 1) * page_size
+        end_idx = start_idx + page_size
+        render_slips_dataframe(df_filtered.iloc[start_idx:end_idx])
 
   board_col, slip_col = st.columns([7, 3])
   now_dt = _now_th()
