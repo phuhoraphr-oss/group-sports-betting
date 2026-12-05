@@ -2079,7 +2079,17 @@ def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
         a_local = strip_stars_and_spaces(r.get("away_team", ""))
         if h_local and a_local:
           unmatched_teams.append(f"{h_local} vs {a_local}")
-
+  if updated_df is not None and not updated_df.empty:
+    for col in updated_df.columns:
+        if pd.api.types.is_integer_dtype(updated_df[col]):
+            updated_df[col] = updated_df[col].astype("object")
+    if "match_id" in updated_df.columns:
+        updated_df["match_id"] = (
+            updated_df["match_id"]
+            .astype(str)
+            .str.replace(r"\.0$", "", regex=True)
+            .str.strip()
+            )
   save_matches_everywhere(updated_df)
   users_out_df, updated_bets = recalculate_users_from_matches(
       updated_df, df_bets, df_users
