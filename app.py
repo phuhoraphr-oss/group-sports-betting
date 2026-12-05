@@ -1852,13 +1852,75 @@ def build_grouped_bet_history(
   )
 
 
-def render_slips_dataframe(df_slips):
+def render_slips_dataframe(df_slips, page_size=None, key_prefix="slips"):
+  df_view = df_slips.copy()
+
+  if page_size and page_size > 0 and not df_view.empty:
+    total_items = len(df_view)
+    total_pages = max(1, math.ceil(total_items / page_size))
+    page_key = f"{key_prefix}_current_page"
+
+    if page_key not in st.session_state:
+      st.session_state[page_key] = 1
+    if st.session_state[page_key] > total_pages:
+      st.session_state[page_key] = total_pages
+    if st.session_state[page_key] < 1:
+      st.session_state[page_key] = 1
+
+    cur_page = st.session_state[page_key]
+    start_idx = (cur_page - 1) * page_size
+    end_idx = start_idx + page_size
+    df_view = df_view.iloc[start_idx:end_idx]
+
+    nav_cols = st.columns([1.2, 2.6, 1.2])
+    with nav_cols[0]:
+      if st.button(
+          "◀ ก่อนหน้า",
+          key=f"{key_prefix}_prev_{cur_page}",
+          disabled=(cur_page <= 1),
+          use_container_width=True,
+      ):
+        st.session_state[page_key] = cur_page - 1
+        st.rerun()
+
+    with nav_cols[1]:
+      st.markdown(
+          f"<div style='text-align:center; padding-top:0.4rem; font-weight:600;'>"
+          f"หน้า {cur_page} / {total_pages} (แสดง {start_idx + 1}-{min(end_idx, total_items)} จาก {total_items} รายการ)"
+          f"</div>",
+          unsafe_allow_html=True,
+      )
+
+    with nav_cols[2]:
+      if st.button(
+          "ถัดไป ▶",
+          key=f"{key_prefix}_next_{cur_page}",
+          disabled=(cur_page >= total_pages),
+          use_container_width=True,
+      ):
+        st.session_state[page_key] = cur_page + 1
+        st.rerun()
+
+    if total_pages > 1:
+      num_cols = st.columns(min(total_pages, 7))
+      for p in range(1, min(total_pages, 7) + 1):
+        with num_cols[p - 1]:
+          btn_type = "primary" if p == cur_page else "secondary"
+          if st.button(
+              f"{p}",
+              key=f"{key_prefix}_p_{p}",
+              type=btn_type,
+              use_container_width=True,
+          ):
+            st.session_state[page_key] = p
+            st.rerun()
+
   display_cols = [
-      c for c in df_slips.columns if not str(c).startswith("_")
+      c for c in df_view.columns if not str(c).startswith("_")
   ]
   ths = "".join(f"<th>{html.escape(str(c))}</th>" for c in display_cols)
   trs = []
-  for _, row in df_slips.iterrows():
+  for _, row in df_view.iterrows():
     tds = []
     for c in display_cols:
       val_esc = html.escape(str(row.get(c, "")))
@@ -1877,7 +1939,6 @@ def render_slips_dataframe(df_slips):
       "</div>"
   )
   st.markdown(table_html, unsafe_allow_html=True)
-
 
 def recalculate_users_from_matches(df_matches, df_bets, df_users):
   match_lookup = {}
