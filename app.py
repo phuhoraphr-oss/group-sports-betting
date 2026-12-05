@@ -11,6 +11,7 @@ import time
 import uuid
 from zoneinfo import ZoneInfo
 import gspread
+from settlement_helper import build_slip_backup_status_map, resolve_slip_outcome
 from gspread.exceptions import APIError
 from google.oauth2.service_account import Credentials
 import pandas as pd
@@ -1789,32 +1790,14 @@ def build_grouped_bet_history(
     )
     est_win = slip_stake * initial_mult
 
-    if any_pending:
-      slip_result_text = "รอผลครบ"
-      actual_payout_text = "-"
-      actual_payout_num = 0.0
-      is_settled = False
-    elif any_full_loss:
-      slip_result_text = "แพ้"
-      actual_payout_text = "0.00"
-      actual_payout_num = 0.0
-      is_settled = True
-    else:
-      actual_payout_num = round(slip_stake * actual_mult, 2)
-      actual_payout_text = f"{actual_payout_num:,.2f}"
-      is_settled = True
-      if any_half_loss and any_half_win:
-        slip_result_text = "ได้ครึ่ง / เสียครึ่ง"
-      elif any_half_loss:
-        slip_result_text = "เสียครึ่ง"
-      elif any_half_win:
-        slip_result_text = "ชนะครึ่ง"
-      elif actual_payout_num > slip_stake + 1e-6:
-        slip_result_text = "ชนะ"
-      elif abs(actual_payout_num - slip_stake) <= 1e-6:
-        slip_result_text = "เสมอ / คืนทุน"
-      else:
-        slip_result_text = "เสียครึ่ง"
+slip_result_text, actual_payout_text, actual_payout_num, is_settled = resolve_slip_outcome(
+    any_full_loss=any_full_loss,
+    any_pending=any_pending,
+    any_half_win=any_half_win,
+    any_half_loss=any_half_loss,
+    slip_stake=slip_stake,
+    actual_mult=actual_mult,
+)
 
     in_window = True
     if after_dt is not None and slip_dt is not None and slip_dt < after_dt:
