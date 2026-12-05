@@ -1800,7 +1800,7 @@ slip_result_text, actual_payout_text, actual_payout_num, is_settled = resolve_sl
 )
 
 in_window = True
-    if after_dt is not None and slip_dt is not None and slip_dt < after_dt:
+if after_dt is not None and slip_dt is not None and slip_dt < after_dt:
       in_window = False
     if before_dt is not None and slip_dt is not None and slip_dt >= before_dt:
       in_window = False
