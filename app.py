@@ -1859,87 +1859,44 @@ def render_slips_dataframe(df_slips, page_size=None, key_prefix="slips"):
   if page_size and page_size > 0 and not df_view.empty:
     total_items = len(df_view)
     total_pages = max(1, math.ceil(total_items / page_size))
-    page_key = f"{key_prefix}_current_page"
+    page_key = f"{key_prefix}_page_select"
 
-    if page_key not in st.session_state:
+    if page_key not in st.session_state or st.session_state[page_key] not in range(1, total_pages + 1):
       st.session_state[page_key] = 1
-    if st.session_state[page_key] > total_pages:
-      st.session_state[page_key] = total_pages
-    if st.session_state[page_key] < 1:
-      st.session_state[page_key] = 1
-
-    cur_page = st.session_state[page_key]
-    start_idx = (cur_page - 1) * page_size
-    end_idx = start_idx + page_size
-    df_view = df_view.iloc[start_idx:end_idx]
-
-    st.markdown(
-        f"<div style='text-align:center; font-size:0.88rem; color:#475569; margin-bottom:0.35rem;'>"
-        f"หน้า <strong>{cur_page}</strong> / {total_pages} "
-        f"(แสดง {start_idx + 1}-{min(end_idx, total_items)} จาก {total_items} รายการ)"
-        f"</div>",
-        unsafe_allow_html=True,
-    )
-
-    page_buttons = ["◀"] + [str(p) for p in range(1, total_pages + 1)] + ["▶"]
-    cols = st.columns(len(page_buttons), gap="xxsmall")
-
-    for idx, label in enumerate(page_buttons):
-      with cols[idx]:
-        if label == "◀":
-          if st.button(
-              "◀",
-              key=f"{key_prefix}_prev_{cur_page}",
-              disabled=(cur_page <= 1),
-              use_container_width=True,
-          ):
-            st.session_state[page_key] = cur_page - 1
-            st.rerun()
-        elif label == "▶":
-          if st.button(
-              "▶",
-              key=f"{key_prefix}_next_{cur_page}",
-              disabled=(cur_page >= total_pages),
-              use_container_width=True,
-          ):
-            st.session_state[page_key] = cur_page + 1
-            st.rerun()
-        else:
-          p_num = int(label)
-          b_type = "primary" if p_num == cur_page else "secondary"
-          if st.button(
-              label,
-              key=f"{key_prefix}_p_{p_num}",
-              type=b_type,
-              use_container_width=True,
-          ):
-            st.session_state[page_key] = p_num
-            st.rerun()
 
     st.markdown(
         """
         <style>
-        /* บังคับให้แถวปุ่มแบ่งหน้าของ st.columns เรียงเป็นแนวนอนเสมอ ไม่พับลงแนวตั้งบนจอแคบ */
-        div[data-testid="stHorizontalBlock"] {
-            flex-wrap: nowrap !important;
-            gap: 4px !important;
-            justify-content: center !important;
-        }
-        div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
-            min-width: 0 !important;
-            flex: 1 1 0 !important;
-            max-width: 48px !important;
-        }
-        div[data-testid="stHorizontalBlock"] > div[data-testid="column"] button {
-            padding: 0.25rem 0.35rem !important;
-            min-height: 2.1rem !important;
-            font-size: 0.85rem !important;
-            line-height: 1.1 !important;
+        div[data-testid="stSelectbox"]:has(div[aria-label*="เลือกหน้าประวัติบิล"]) {
+            max-width: 170px !important;
         }
         </style>
         """,
         unsafe_allow_html=True,
     )
+
+    top_cols = st.columns([1.2, 2.8])
+    with top_cols[0]:
+      selected_page = st.selectbox(
+          "เลือกหน้าประวัติบิล",
+          options=list(range(1, total_pages + 1)),
+          index=st.session_state[page_key] - 1,
+          format_func=lambda p: f"หน้า {p}",
+          key=page_key,
+          label_visibility="collapsed",
+      )
+    with top_cols[1]:
+      start_idx = (selected_page - 1) * page_size
+      end_idx = start_idx + page_size
+      st.markdown(
+          f"<div style='padding-top:0.45rem; font-size:0.88rem; color:#475569;'>"
+          f"หน้า <strong>{selected_page}</strong> / {total_pages} "
+          f"(แสดง {start_idx + 1}-{min(end_idx, total_items)} จาก {total_items} รายการ)"
+          f"</div>",
+          unsafe_allow_html=True,
+      )
+
+    df_view = df_view.iloc[start_idx:end_idx]
   display_cols = [
       c for c in df_view.columns if not str(c).startswith("_")
   ]
