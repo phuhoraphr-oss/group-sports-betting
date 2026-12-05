@@ -1873,47 +1873,75 @@ def render_slips_dataframe(df_slips, page_size=None, key_prefix="slips"):
     end_idx = start_idx + page_size
     df_view = df_view.iloc[start_idx:end_idx]
 
-    nav_cols = st.columns([1.2, 2.6, 1.2])
-    with nav_cols[0]:
-      if st.button(
-          "◀ ก่อนหน้า",
-          key=f"{key_prefix}_prev_{cur_page}",
-          disabled=(cur_page <= 1),
-          use_container_width=True,
-      ):
-        st.session_state[page_key] = cur_page - 1
-        st.rerun()
+    st.markdown(
+        f"<div style='text-align:center; font-size:0.88rem; color:#475569; margin-bottom:0.35rem;'>"
+        f"หน้า <strong>{cur_page}</strong> / {total_pages} "
+        f"(แสดง {start_idx + 1}-{min(end_idx, total_items)} จาก {total_items} รายการ)"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
 
-    with nav_cols[1]:
-      st.markdown(
-          f"<div style='text-align:center; padding-top:0.4rem; font-weight:600;'>"
-          f"หน้า {cur_page} / {total_pages} (แสดง {start_idx + 1}-{min(end_idx, total_items)} จาก {total_items} รายการ)"
-          f"</div>",
-          unsafe_allow_html=True,
-      )
+    st.markdown(
+        """
+        <style>
+        div[data-testid="stHorizontalBlock"]:has(button[key*="slips_page_btn_"]) {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            justify-content: center !important;
+            align-items: center !important;
+            gap: 6px !important;
+            overflow-x: auto !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(button[key*="slips_page_btn_"]) > div[data-testid="column"] {
+            width: auto !important;
+            min-width: 38px !important;
+            flex: 0 0 auto !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(button[key*="slips_page_btn_"]) button {
+            min-width: 38px !important;
+            height: 36px !important;
+            padding: 0 10px !important;
+            font-size: 0.9rem !important;
+            font-weight: 600 !important;
+            border-radius: 8px !important;
+            white-space: nowrap !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
-    with nav_cols[2]:
-      if st.button(
-          "ถัดไป ▶",
-          key=f"{key_prefix}_next_{cur_page}",
-          disabled=(cur_page >= total_pages),
-          use_container_width=True,
-      ):
-        st.session_state[page_key] = cur_page + 1
-        st.rerun()
+    page_buttons = ["◀"] + [str(p) for p in range(1, total_pages + 1)] + ["▶"]
+    btn_cols = st.columns(len(page_buttons))
 
-    if total_pages > 1:
-      num_cols = st.columns(min(total_pages, 7))
-      for p in range(1, min(total_pages, 7) + 1):
-        with num_cols[p - 1]:
-          btn_type = "primary" if p == cur_page else "secondary"
+    for idx, label in enumerate(page_buttons):
+      with btn_cols[idx]:
+        if label == "◀":
           if st.button(
-              f"{p}",
-              key=f"{key_prefix}_p_{p}",
-              type=btn_type,
-              use_container_width=True,
+              "◀",
+              key=f"{key_prefix}_slips_page_btn_prev_{cur_page}",
+              disabled=(cur_page <= 1),
           ):
-            st.session_state[page_key] = p
+            st.session_state[page_key] = cur_page - 1
+            st.rerun()
+        elif label == "▶":
+          if st.button(
+              "▶",
+              key=f"{key_prefix}_slips_page_btn_next_{cur_page}",
+              disabled=(cur_page >= total_pages),
+          ):
+            st.session_state[page_key] = cur_page + 1
+            st.rerun()
+        else:
+          p_num = int(label)
+          b_type = "primary" if p_num == cur_page else "secondary"
+          if st.button(
+              label,
+              key=f"{key_prefix}_slips_page_btn_{p_num}",
+              type=b_type,
+          ):
+            st.session_state[page_key] = p_num
             st.rerun()
 
   display_cols = [
