@@ -2524,7 +2524,7 @@ try:
             hide_index=True,
         )
 
-st.markdown("**ประวัติการแทงทั้งหมดในชีท (เก็บข้อมูลย้อนหลังทั้งหมด)**")
+    st.markdown("**ประวัติการแทงทั้งหมดในชีท (เก็บข้อมูลย้อนหลังทั้งหมด)**")
     df_raw_slips, _, _ = build_grouped_bet_history(
         df_bets, df_matches, filter_player=None
     )
