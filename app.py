@@ -680,10 +680,7 @@ def parse_and_verify_auth_token(token_str):
 
 
 def persist_login_query_param(username, exp_timestamp):
-  try:
-    st.query_params["auth"] = build_auth_token(username, exp_timestamp)
-  except Exception:
-    pass
+  clear_login_query_param()
 
 
 def clear_login_query_param():
