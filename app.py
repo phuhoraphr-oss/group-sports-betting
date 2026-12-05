@@ -2217,11 +2217,16 @@ try:
     clear_login_query_param()
     st.rerun()
 
-  st.markdown(f"**เครดิตคงเหลือ: {remaining_credits_display} เครดิต**")
-  if str(active_player_name or "").strip():
+  st.markdown(
+        f'<div style="font-size: 1.15rem; font-weight: 700; color: #111827;'
+        f' margin-bottom: 0.15rem;">เครดิตคงเหลือ:'
+        f' {remaining_credits_display} เครดิต</div>',
+        unsafe_allow_html=True,
+    )
+    if str(active_player_name or "").strip():
       st.markdown(
-          f'<div style="font-size: 1.05rem; font-weight: 700; color: #111827;'
-          f' margin-top: -0.25rem; margin-bottom: 0.5rem;">ชื่อสมาชิก:'
+          f'<div style="font-size: 0.875rem; font-weight: 600; color: #374151;'
+          f' margin-top: 0rem; margin-bottom: 0.5rem;">ชื่อสมาชิก:'
           f' {html.escape(str(active_player_name).strip())}</div>',
           unsafe_allow_html=True,
       )
