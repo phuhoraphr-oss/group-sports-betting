@@ -1881,55 +1881,26 @@ def render_slips_dataframe(df_slips, page_size=None, key_prefix="slips"):
         unsafe_allow_html=True,
     )
 
-    st.markdown(
-        """
-        <style>
-        div[data-testid="stHorizontalBlock"]:has(button[key*="slips_page_btn_"]) {
-            display: flex !important;
-            flex-direction: row !important;
-            flex-wrap: nowrap !important;
-            justify-content: center !important;
-            align-items: center !important;
-            gap: 6px !important;
-            overflow-x: auto !important;
-        }
-        div[data-testid="stHorizontalBlock"]:has(button[key*="slips_page_btn_"]) > div[data-testid="column"] {
-            width: auto !important;
-            min-width: 38px !important;
-            flex: 0 0 auto !important;
-        }
-        div[data-testid="stHorizontalBlock"]:has(button[key*="slips_page_btn_"]) button {
-            min-width: 38px !important;
-            height: 36px !important;
-            padding: 0 10px !important;
-            font-size: 0.9rem !important;
-            font-weight: 600 !important;
-            border-radius: 8px !important;
-            white-space: nowrap !important;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
-
     page_buttons = ["◀"] + [str(p) for p in range(1, total_pages + 1)] + ["▶"]
-    btn_cols = st.columns(len(page_buttons))
+    cols = st.columns(len(page_buttons), gap="xxsmall")
 
     for idx, label in enumerate(page_buttons):
-      with btn_cols[idx]:
+      with cols[idx]:
         if label == "◀":
           if st.button(
               "◀",
-              key=f"{key_prefix}_slips_page_btn_prev_{cur_page}",
+              key=f"{key_prefix}_prev_{cur_page}",
               disabled=(cur_page <= 1),
+              use_container_width=True,
           ):
             st.session_state[page_key] = cur_page - 1
             st.rerun()
         elif label == "▶":
           if st.button(
               "▶",
-              key=f"{key_prefix}_slips_page_btn_next_{cur_page}",
+              key=f"{key_prefix}_next_{cur_page}",
               disabled=(cur_page >= total_pages),
+              use_container_width=True,
           ):
             st.session_state[page_key] = cur_page + 1
             st.rerun()
@@ -1938,12 +1909,37 @@ def render_slips_dataframe(df_slips, page_size=None, key_prefix="slips"):
           b_type = "primary" if p_num == cur_page else "secondary"
           if st.button(
               label,
-              key=f"{key_prefix}_slips_page_btn_{p_num}",
+              key=f"{key_prefix}_p_{p_num}",
               type=b_type,
+              use_container_width=True,
           ):
             st.session_state[page_key] = p_num
             st.rerun()
 
+    st.markdown(
+        """
+        <style>
+        /* บังคับให้แถวปุ่มแบ่งหน้าของ st.columns เรียงเป็นแนวนอนเสมอ ไม่พับลงแนวตั้งบนจอแคบ */
+        div[data-testid="stHorizontalBlock"] {
+            flex-wrap: nowrap !important;
+            gap: 4px !important;
+            justify-content: center !important;
+        }
+        div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+            min-width: 0 !important;
+            flex: 1 1 0 !important;
+            max-width: 48px !important;
+        }
+        div[data-testid="stHorizontalBlock"] > div[data-testid="column"] button {
+            padding: 0.25rem 0.35rem !important;
+            min-height: 2.1rem !important;
+            font-size: 0.85rem !important;
+            line-height: 1.1 !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
   display_cols = [
       c for c in df_view.columns if not str(c).startswith("_")
   ]
