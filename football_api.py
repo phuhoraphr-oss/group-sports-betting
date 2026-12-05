@@ -52,6 +52,17 @@ TEAM_ALIASES = {
 }
 
 
+def _clean_id_str(val) -> str:
+  if val is None or pd.isna(val):
+    return ""
+  s = str(val).strip()
+  if not s or s.lower() in {"nan", "none", "nat"}:
+    return ""
+  if s.endswith(".0"):
+    s = s[:-2]
+  return s.strip()
+
+
 def canonical_team_name(name: str) -> str:
   raw_orig = " ".join(str(name or "").replace("*", " ").split()).strip()
   if not raw_orig:
@@ -145,11 +156,7 @@ def sync_football_scores_to_matches(
     res_str = _extract_finished_score(ev)
     if not res_str:
       continue
-    ev_id = (
-        str(ev.get("match_id", ""))
-        .replace(".0", "", regex=False)
-        .strip()
-    )
+    ev_id = _clean_id_str(ev.get("match_id", ""))
     h_canon = canonical_team_name(ev.get("match_hometeam_name", ""))
     a_canon = canonical_team_name(ev.get("match_awayteam_name", ""))
     if ev_id and ev_id not in by_match_id:
@@ -167,12 +174,7 @@ def sync_football_scores_to_matches(
   out_df["result"] = out_df["result"].astype("object")
 
   if "match_id" in out_df.columns:
-    out_df["match_id"] = (
-        out_df["match_id"]
-        .astype(str)
-        .str.replace(r"\.0$", "", regex=True)
-        .str.strip()
-    )
+    out_df["match_id"] = out_df["match_id"].apply(_clean_id_str).astype("object")
 
   updated_count = 0
   for idx, row in out_df.iterrows():
@@ -180,11 +182,7 @@ def sync_football_scores_to_matches(
     if cur_res and cur_res != "-":
       continue
 
-    mid = (
-        str(row.get("match_id", ""))
-        .replace(".0", "", regex=False)
-        .strip()
-    )
+    mid = _clean_id_str(row.get("match_id", ""))
     h_canon = canonical_team_name(row.get("home_team", ""))
     a_canon = canonical_team_name(row.get("away_team", ""))
 
