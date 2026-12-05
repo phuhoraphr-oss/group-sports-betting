@@ -1790,17 +1790,17 @@ def build_grouped_bet_history(
     )
     est_win = slip_stake * initial_mult
 
-slip_result_text, actual_payout_text, actual_payout_num, is_settled = resolve_slip_outcome(
-    any_full_loss=any_full_loss,
-    any_pending=any_pending,
-    any_half_win=any_half_win,
-    any_half_loss=any_half_loss,
-    slip_stake=slip_stake,
-    actual_mult=actual_mult,
-)
+    slip_result_text, actual_payout_text, actual_payout_num, is_settled = resolve_slip_outcome(
+        any_full_loss=any_full_loss,
+        any_pending=any_pending,
+        any_half_win=any_half_win,
+        any_half_loss=any_half_loss,
+        slip_stake=slip_stake,
+        actual_mult=actual_mult,
+    )
 
-in_window = True
-if after_dt is not None and slip_dt is not None and slip_dt < after_dt:
+    in_window = True
+    if after_dt is not None and slip_dt is not None and slip_dt < after_dt:
       in_window = False
     if before_dt is not None and slip_dt is not None and slip_dt >= before_dt:
       in_window = False
@@ -1917,6 +1917,7 @@ def render_slips_dataframe(df_slips, page_size=None, key_prefix="slips"):
   )
   st.markdown(table_html, unsafe_allow_html=True)
 
+
 def recalculate_users_from_matches(df_matches, df_bets, df_users):
   match_lookup = {}
   if (
@@ -1935,6 +1936,32 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
       if col not in updated_bets.columns:
         updated_bets[col] = ""
 
+    df_grp_helper = updated_bets.copy()
+    df_grp_helper["timestamp_str"] = df_grp_helper.get("timestamp", "").astype(str).str.strip()
+    df_grp_helper["player_str"] = df_grp_helper.get("player_name", "").astype(str).str.strip()
+    df_grp_helper["match_id_str"] = df_grp_helper.get("match_id", "").astype(str).str.strip()
+    df_grp_helper["choice_str"] = df_grp_helper.get("choice", "").astype(str).str.strip()
+    df_grp_helper["saved_title_str"] = df_grp_helper.get("match_title", "").astype(str).str.strip()
+    df_grp_helper["saved_res_str"] = df_grp_helper.get("settled_result", "").astype(str).str.strip()
+    stake_col_name = next((c for c in df_grp_helper.columns if str(c).strip().lower() == "stake"), None)
+    df_grp_helper["stake_num"] = df_grp_helper[stake_col_name].apply(parse_stake_number) if stake_col_name else 0.0
+
+    def _slip_key_for_sync(r):
+      slip_m = re.search(r"\[SLIP_([^\]]+)\]", r["choice_str"])
+      if slip_m:
+        return f"{norm_key(r['player_str'])}__{slip_m.group(1)}"
+      if r["timestamp_str"]:
+        return f"{norm_key(r['player_str'])}__{r['timestamp_str']}"
+      return f"{norm_key(r['player_str'])}__row_{r.name}"
+
+    df_grp_helper["slip_group"] = df_grp_helper.apply(_slip_key_for_sync, axis=1)
+    slip_status_map = build_slip_backup_status_map(
+        df_grp_helper,
+        evaluate_raw_result_string,
+        match_lookup,
+        strip_stars_and_spaces,
+    )
+
     for b_idx, b_r in updated_bets.iterrows():
       mid = str(b_r.get("match_id", "")).strip()
       saved_title = str(b_r.get("match_title", "")).strip()
@@ -1950,6 +1977,9 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
           updated_bets.at[b_idx, "match_title"] = board_title
         if board_res and board_res != "-":
           updated_bets.at[b_idx, "settled_result"] = board_res
+      g_key = _slip_key_for_sync(df_grp_helper.loc[b_idx])
+      if g_key in slip_status_map and slip_status_map[g_key]:
+        updated_bets.at[b_idx, "settled_result"] = slip_status_map[g_key]
 
     rows_bets_write = (
         [BET_COLUMNS] + updated_bets[BET_COLUMNS].fillna("").values.tolist()
