@@ -2524,7 +2524,7 @@ try:
             hide_index=True,
         )
 
-      st.markdown("**ประวัติการแทงทั้งหมดในชีท (เก็บข้อมูลย้อนหลังทั้งหมด)**")
+st.markdown("**ประวัติการแทงทั้งหมดในชีท (เก็บข้อมูลย้อนหลังทั้งหมด)**")
     df_raw_slips, _, _ = build_grouped_bet_history(
         df_bets, df_matches, filter_player=None
     )
@@ -2532,89 +2532,99 @@ try:
     if df_raw_slips.empty:
       st.info("ยังไม่มีประวัติการแทงในระบบครับ")
     else:
-      name_col = None
-      for c in ["ผู้แทง", "ชื่อสมาชิก", "display_name"]:
-        if c in df_raw_slips.columns:
-          name_col = c
-          break
+      # กำหนดคู่ชื่อ/user ที่เป็นคนเดียวกัน (ชื่อแรกในลิสต์จะเป็นชื่อหลักที่แสดง)
+      alias_groups = [
+          ["ทดสอบ1", "สมาชิก 01"],
+      ]
+      alias_map = {}
+      for grp in alias_groups:
+        canonical = grp[0].strip()
+        for item in grp:
+          alias_map[item.strip()] = canonical
 
-      user_col = None
-      for c in ["username", "user", "login_user"]:
-        if c in df_raw_slips.columns:
-          user_col = c
-          break
+      name_col = next(
+          (c for c in ["ผู้แทง", "ชื่อสมาชิก", "display_name"] if c in df_raw_slips.columns),
+          None,
+      )
+      user_col = next(
+          (c for c in ["username", "user", "login_user"] if c in df_raw_slips.columns),
+          None,
+      )
 
       user_to_name = {}
       name_to_user = {}
-      if not df_bets.empty:
-        b_user_col = next(
-            (c for c in ["username", "user", "login_user"] if c in df_bets.columns),
-            None,
-        )
-        b_name_col = next(
-            (c for c in ["ผู้แทง", "ชื่อสมาชิก", "player", "display_name"] if c in df_bets.columns),
-            None,
-        )
-        if b_user_col and b_name_col:
-          for _, r in df_bets[[b_user_col, b_name_col]].dropna(how="all").iterrows():
-            u = str(r.get(b_user_col) or "").strip()
-            n = str(r.get(b_name_col) or "").strip()
-            if u and n:
-              user_to_name[u] = n
-              name_to_user[n] = u
+      for src_df in [globals().get("df_users"), df_bets]:
+        if isinstance(src_df, pd.DataFrame) and not src_df.empty:
+          u_c = next((c for c in ["username", "user", "login_user"] if c in src_df.columns), None)
+          n_c = next((c for c in ["ผู้แทง", "ชื่อสมาชิก", "name", "player", "display_name"] if c in src_df.columns), None)
+          if u_c and n_c:
+            for _, r in src_df[[u_c, n_c]].dropna(how="all").iterrows():
+              u_val = str(r.get(u_c) or "").strip()
+              n_val = str(r.get(n_c) or "").strip()
+              if u_val and n_val:
+                n_canon = alias_map.get(n_val, n_val)
+                user_to_name[u_val] = n_canon
+                name_to_user[n_val] = u_val
+                name_to_user[n_canon] = u_val
 
-      option_to_filter = {"ทั้งหมด": None}
-      seen_labels = {"ทั้งหมด"}
+      def _resolve_identity(row):
+        raw_n = str(row.get(name_col) or "").strip() if name_col else ""
+        raw_u = str(row.get(user_col) or "").strip() if user_col else ""
 
-      for _, row in df_raw_slips.iterrows():
-        n_val = str(row.get(name_col) or "").strip() if name_col else ""
-        u_val = str(row.get(user_col) or "").strip() if user_col else ""
-        if not u_val and n_val in name_to_user:
-          u_val = name_to_user[n_val]
-        if not n_val and u_val in user_to_name:
-          n_val = user_to_name[u_val]
+        canon_n = alias_map.get(raw_n, raw_n)
+        u_final = raw_u or name_to_user.get(raw_n) or name_to_user.get(canon_n) or ""
+        n_final = canon_n or user_to_name.get(u_final, "")
 
-        if n_val and u_val and n_val != u_val:
-          label = f"{n_val} ({u_val})"
-        elif u_val:
-          label = u_val
-        elif n_val:
-          label = n_val
+        if u_final and n_final and u_final != n_final:
+          label = f"{n_final} ({u_final})"
+        elif n_final:
+          label = n_final
+        elif u_final:
+          label = u_final
         else:
-          continue
+          label = ""
 
-        if label not in seen_labels:
-          seen_labels.add(label)
-          option_to_filter[label] = ("user", u_val) if u_val else ("name", n_val)
+        matched_names = {raw_n, canon_n} - {""}
+        if u_final:
+          matched_names.add(u_final)
+          if u_final in user_to_name:
+            matched_names.add(user_to_name[u_final])
+        for k, v in alias_map.items():
+          if v in matched_names or k in matched_names:
+            matched_names.add(k)
+            matched_names.add(v)
 
-      player_options = ["ทั้งหมด"] + sorted(
-          [k for k in option_to_filter.keys() if k != "ทั้งหมด"]
-      )
+        return label, u_final, matched_names
 
+      label_to_names = {}
+      row_labels = []
+      for _, row in df_raw_slips.iterrows():
+        lbl, _, m_names = _resolve_identity(row)
+        row_labels.append(lbl)
+        if lbl:
+          label_to_names.setdefault(lbl, set()).update(m_names)
+
+      df_raw_slips = df_raw_slips.copy()
+      df_raw_slips["_display_label"] = row_labels
+
+      player_options = ["ทั้งหมด"] + sorted(label_to_names.keys())
       selected_player = st.selectbox(
           "เลือกดูประวัติตามสมาชิก",
           options=player_options,
           key="admin_history_player_filter",
       )
 
-      df_filtered = df_raw_slips.copy()
-      target = option_to_filter.get(selected_player)
-      if target is not None:
-        mode, val = target
-        if mode == "user" and user_col:
-          df_filtered = df_filtered[
-              df_filtered[user_col].astype(str).str.strip() == val
-          ]
-        elif mode == "user" and name_col:
-          mapped_names = {n for n, u in name_to_user.items() if u == val}
-          mapped_names.add(val)
-          df_filtered = df_filtered[
-              df_filtered[name_col].astype(str).str.strip().isin(mapped_names)
-          ]
-        elif mode == "name" and name_col:
-          df_filtered = df_filtered[
-              df_filtered[name_col].astype(str).str.strip() == val
-          ]
+      if selected_player == "ทั้งหมด":
+        df_filtered = df_raw_slips.copy()
+      else:
+        allowed_set = label_to_names.get(selected_player, {selected_player})
+        mask = pd.Series(False, index=df_raw_slips.index)
+        if name_col:
+          mask = mask | df_raw_slips[name_col].astype(str).str.strip().isin(allowed_set)
+        if user_col:
+          mask = mask | df_raw_slips[user_col].astype(str).str.strip().isin(allowed_set)
+        mask = mask | (df_raw_slips["_display_label"] == selected_player)
+        df_filtered = df_raw_slips[mask].copy()
 
       if df_filtered.empty:
         st.info(f"ไม่พบประวัติการแทงของ {selected_player} ครับ")
@@ -2629,7 +2639,7 @@ try:
         else:
           df_filtered = df_filtered.iloc[::-1]
 
-        df_filtered = df_filtered.reset_index(drop=True)
+        df_filtered = df_filtered.drop(columns=["_display_label"], errors="ignore").reset_index(drop=True)
         page_size = 10
         total_rows = len(df_filtered)
         total_pages = max(1, (total_rows + page_size - 1) // page_size)
