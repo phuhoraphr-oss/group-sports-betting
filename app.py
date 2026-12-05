@@ -903,11 +903,10 @@ def get_match_lock_status(match_time_str, result_str, now_dt=None, cutoff_minute
   if deadline_dt is not None:
     deadline_th = _now_th(deadline_dt)
     if (
-        deadline_th.hour < 7
-        and now_th.hour >= 12
-        and deadline_th.date() == now_th.date()
-    ):
-      deadline_th = deadline_th + timedelta(days=1)
+            deadline_th.hour < 7
+            and deadline_th.date() == now_th.date()
+        ):
+          deadline_th = deadline_th + timedelta(days=1)
 
     effective_deadline = deadline_th - timedelta(minutes=cutoff_minutes)
     if now_th >= effective_deadline:
