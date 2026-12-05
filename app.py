@@ -2071,7 +2071,7 @@ try:
   token_param = st.query_params.get("auth")
   if token_param:
       clear_login_query_param()
-    else:
+  else:
       clear_login_query_param()
 
   df_users, df_bets, df_matches, df_credit_logs = fetch_all_sheet_data(
