@@ -2715,9 +2715,9 @@ try:
         end_idx = start_idx + page_size
         render_slips_dataframe(df_filtered.iloc[start_idx:end_idx])
 
-  board_col, slip_col = st.columns([7, 3])
-  now_dt = _now_th()
 
+board_col, slip_col = st.columns([7, 3])
+now_dt = _now_th()
 
 with board_col:
     import base64
@@ -2747,6 +2747,7 @@ with board_col:
         """,
         unsafe_allow_html=True,
     )
+
 
     if df_matches.empty:
       st.info(
