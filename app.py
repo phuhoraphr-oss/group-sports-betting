@@ -2745,7 +2745,6 @@ import base64
                 """,
                 unsafe_allow_html=True,
             )
-
     if df_matches.empty:
       st.info(
           "ยังไม่มีข้อมูลรายการแข่งขัน เพิ่มคู่แข่งในไฟล์ matches.csv หรือแท็บ"
