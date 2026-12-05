@@ -2718,236 +2718,235 @@ try:
 
 board_col, slip_col = st.columns([7, 3])
 now_dt = _now_th()
+with board_col:
+      import base64
+      import os
 
-import base64
-    import os
+      logo_b64 = ""
+      for _p in ["logo.png", "assets/logo.png"]:
+          if os.path.exists(_p):
+              with open(_p, "rb") as _f:
+                  logo_b64 = base64.b64encode(_f.read()).decode("utf-8")
+              break
 
-    logo_b64 = ""
-    for _p in ["logo.png", "assets/logo.png"]:
-        if os.path.exists(_p):
-            with open(_p, "rb") as _f:
-                logo_b64 = base64.b64encode(_f.read()).decode("utf-8")
-            break
+      _logo_html = (
+          f'<img src="data:image/jpeg;base64,{logo_b64}"'
+          ' style="width:56px;height:56px;object-fit:contain;border-radius:10px;"'
+          " />"
+          if logo_b64
+          else "⚽"
+      )
 
-    _logo_html = (
-        f'<img src="data:image/jpeg;base64,{logo_b64}"'
-        ' style="width:56px;height:56px;object-fit:contain;border-radius:10px;"'
-        " />"
-        if logo_b64
-        else "⚽"
-    )
+      st.markdown(
+          f"""
+          <div class="brand-header" style="background:transparent !important;box-shadow:none !important;border:none !important;">
+              <div class="brand-logo-box" style="background:transparent !important;border:none !important;box-shadow:none !important;">{_logo_html}</div>
+              <div class="brand-title">รายการแข่งขันฟุตบอล</div>
+          </div>
+          """,
+          unsafe_allow_html=True,
+      )
 
-    st.markdown(
-        f"""
-        <div class="brand-header" style="background:transparent !important;box-shadow:none !important;border:none !important;">
-            <div class="brand-logo-box" style="background:transparent !important;border:none !important;box-shadow:none !important;">{_logo_html}</div>
-            <div class="brand-title">รายการแข่งขันฟุตบอล</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+      if df_matches.empty:
+          st.info(
+              "ยังไม่มีข้อมูลรายการแข่งขัน เพิ่มคู่แข่งในไฟล์ matches.csv หรือแท็บ"
+              " matches ได้เลยครับ"
+          )
+      else:
+          df_board = df_matches.copy()
+          df_board["league_clean"] = (
+              df_board["league"]
+              .astype(str)
+              .str.strip()
+              .replace("", "รายการทั่วไป")
+          )
 
-    if df_matches.empty:
-        st.info(
-            "ยังไม่มีข้อมูลรายการแข่งขัน เพิ่มคู่แข่งในไฟล์ matches.csv หรือแท็บ"
-            " matches ได้เลยครับ"
-        )
-    else:
-        df_board = df_matches.copy()
-        df_board["league_clean"] = (
-            df_board["league"]
-            .astype(str)
-            .str.strip()
-            .replace("", "รายการทั่วไป")
-        )
+          for league_name, league_df in df_board.groupby(
+              "league_clean", sort=False
+          ):
+              match_count = len(league_df)
+              default_open = False
 
-        for league_name, league_df in df_board.groupby(
-            "league_clean", sort=False
-        ):
-            match_count = len(league_df)
-            default_open = False
+              with st.expander(
+                  f"⚽ {league_name} ({match_count})", expanded=default_open
+              ):
+                  for idx, m_row in league_df.iterrows():
+                      m_id = str(m_row.get("match_id", "")).strip() or f"row_{idx}"
+                      m_time = str(m_row.get("time", "")).strip()
+                      h_team = strip_stars_and_spaces(m_row.get("home_team", ""))
+                      a_team = strip_stars_and_spaces(m_row.get("away_team", ""))
+                      m_res = str(m_row.get("result", "")).strip()
 
-            with st.expander(
-                f"⚽ {league_name} ({match_count})", expanded=default_open
-            ):
-                for idx, m_row in league_df.iterrows():
-                    m_id = str(m_row.get("match_id", "")).strip() or f"row_{idx}"
-                    m_time = str(m_row.get("time", "")).strip()
-                    h_team = strip_stars_and_spaces(m_row.get("home_team", ""))
-                    a_team = strip_stars_and_spaces(m_row.get("away_team", ""))
-                    m_res = str(m_row.get("result", "")).strip()
+                      is_locked, lock_reason = get_match_lock_status(
+                          m_time, m_res, now_dt=now_dt
+                      )
+                      pick_key = f"{m_id}__{idx}"
+                      if is_locked and pick_key in st.session_state.selected_picks_by_match:
+                          del st.session_state.selected_picks_by_match[pick_key]
 
-                    is_locked, lock_reason = get_match_lock_status(
-                        m_time, m_res, now_dt=now_dt
-                    )
-                    pick_key = f"{m_id}__{idx}"
-                    if is_locked and pick_key in st.session_state.selected_picks_by_match:
-                        del st.session_state.selected_picks_by_match[pick_key]
+                      if m_res and m_res != "-":
+                          top_status_text = m_res
+                      elif is_locked:
+                          top_status_text = lock_reason
+                      else:
+                          top_status_text = "รอแข่ง"
 
-                    if m_res and m_res != "-":
-                        top_status_text = m_res
-                    elif is_locked:
-                        top_status_text = lock_reason
-                    else:
-                        top_status_text = "รอแข่ง"
+                      st.markdown(
+                          f"""
+                          <div class="match-card {'match-card-locked' if is_locked else ''}">
+                              <div class="match-top-meta">
+                                  <span>{html.escape(top_status_text)}</span>
+                              </div>
+                              <div class="match-teams-row">
+                                  <div class="team-home">{html.escape(h_team)}</div>
+                                  <div class="match-center-time">{html.escape(m_time) if m_time else "-"}</div>
+                                  <div class="team-away">{html.escape(a_team)}</div>
+                              </div>
+                          </div>
+                          """,
+                          unsafe_allow_html=True,
+                      )
 
-                    st.markdown(
-                        f"""
-                        <div class="match-card {'match-card-locked' if is_locked else ''}">
-                            <div class="match-top-meta">
-                                <span>{html.escape(top_status_text)}</span>
-                            </div>
-                            <div class="match-teams-row">
-                                <div class="team-home">{html.escape(h_team)}</div>
-                                <div class="match-center-time">{html.escape(m_time) if m_time else "-"}</div>
-                                <div class="team-away">{html.escape(a_team)}</div>
-                            </div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
+                      h_odds = format_odds_clean(
+                          clean_price_tag(m_row.get("home_odds", ""))
+                      )
+                      hcap_raw = clean_price_tag(m_row.get("handicap", ""))
+                      a_odds = format_odds_clean(
+                          clean_price_tag(m_row.get("away_odds", ""))
+                      )
 
-                    h_odds = format_odds_clean(
-                        clean_price_tag(m_row.get("home_odds", ""))
-                    )
-                    hcap_raw = clean_price_tag(m_row.get("handicap", ""))
-                    a_odds = format_odds_clean(
-                        clean_price_tag(m_row.get("away_odds", ""))
-                    )
+                      over_odds = format_odds_clean(
+                          clean_price_tag(m_row.get("over_odds", ""))
+                      )
+                      under_odds = format_odds_clean(
+                          clean_price_tag(m_row.get("under_odds", ""))
+                      )
+                      t_line = format_line_unsigned(
+                          clean_price_tag(m_row.get("total_line", ""))
+                      )
 
-                    over_odds = format_odds_clean(
-                        clean_price_tag(m_row.get("over_odds", ""))
-                    )
-                    under_odds = format_odds_clean(
-                        clean_price_tag(m_row.get("under_odds", ""))
-                    )
-                    t_line = format_line_unsigned(
-                        clean_price_tag(m_row.get("total_line", ""))
-                    )
+                      h_line = format_line_signed(hcap_raw, force_opposite_sign=False)
+                      a_line = format_line_signed(hcap_raw, force_opposite_sign=True)
 
-                    h_line = format_line_signed(hcap_raw, force_opposite_sign=False)
-                    a_line = format_line_signed(hcap_raw, force_opposite_sign=True)
+                      current_pick = st.session_state.selected_picks_by_match.get(
+                          pick_key
+                      )
 
-                    current_pick = st.session_state.selected_picks_by_match.get(
-                        pick_key
-                    )
+                      st.markdown(
+                          '<div class="market-group-title">แฮนดิแคป</div>',
+                          unsafe_allow_html=True,
+                      )
+                      hc1, hc2 = st.columns(2)
 
-                    st.markdown(
-                        '<div class="market-group-title">แฮนดิแคป</div>',
-                        unsafe_allow_html=True,
-                    )
-                    hc1, hc2 = st.columns(2)
+                      h_btn_text = build_spaced_button_text("เจ้าบ้าน", h_line, h_odds)
+                      h_clean_text = clean_choice_display(h_btn_text)
+                      render_pick_cell(
+                          hc1,
+                          is_picked=(
+                              current_pick is not None
+                              and current_pick.get("slot") == "home"
+                              and not is_locked
+                          ),
+                          btn_text=h_btn_text,
+                          key=f"pick_h_{pick_key}",
+                          is_disabled=is_locked,
+                          on_click_fn=lambda k=pick_key, mid=m_id, lbl=h_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
+                              k,
+                              "home",
+                              {
+                                  "match_id": mid,
+                                  "choice": f"[{mid}] {lbl}",
+                                  "display_choice": lbl,
+                                  "match_label": f"{ht} vs {at}",
+                              },
+                              is_locked=lk,
+                          ),
+                      )
 
-                    h_btn_text = build_spaced_button_text("เจ้าบ้าน", h_line, h_odds)
-                    h_clean_text = clean_choice_display(h_btn_text)
-                    render_pick_cell(
-                        hc1,
-                        is_picked=(
-                            current_pick is not None
-                            and current_pick.get("slot") == "home"
-                            and not is_locked
-                        ),
-                        btn_text=h_btn_text,
-                        key=f"pick_h_{pick_key}",
-                        is_disabled=is_locked,
-                        on_click_fn=lambda k=pick_key, mid=m_id, lbl=h_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
-                            k,
-                            "home",
-                            {
-                                "match_id": mid,
-                                "choice": f"[{mid}] {lbl}",
-                                "display_choice": lbl,
-                                "match_label": f"{ht} vs {at}",
-                            },
-                            is_locked=lk,
-                        ),
-                    )
+                      a_btn_text = build_spaced_button_text("ทีมเยือน", a_line, a_odds)
+                      a_clean_text = clean_choice_display(a_btn_text)
+                      render_pick_cell(
+                          hc2,
+                          is_picked=(
+                              current_pick is not None
+                              and current_pick.get("slot") == "away"
+                              and not is_locked
+                          ),
+                          btn_text=a_btn_text,
+                          key=f"pick_a_{pick_key}",
+                          is_disabled=is_locked,
+                          on_click_fn=lambda k=pick_key, mid=m_id, lbl=a_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
+                              k,
+                              "away",
+                              {
+                                  "match_id": mid,
+                                  "choice": f"[{mid}] {lbl}",
+                                  "display_choice": lbl,
+                                  "match_label": f"{ht} vs {at}",
+                              },
+                              is_locked=lk,
+                          ),
+                      )
 
-                    a_btn_text = build_spaced_button_text("ทีมเยือน", a_line, a_odds)
-                    a_clean_text = clean_choice_display(a_btn_text)
-                    render_pick_cell(
-                        hc2,
-                        is_picked=(
-                            current_pick is not None
-                            and current_pick.get("slot") == "away"
-                            and not is_locked
-                        ),
-                        btn_text=a_btn_text,
-                        key=f"pick_a_{pick_key}",
-                        is_disabled=is_locked,
-                        on_click_fn=lambda k=pick_key, mid=m_id, lbl=a_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
-                            k,
-                            "away",
-                            {
-                                "match_id": mid,
-                                "choice": f"[{mid}] {lbl}",
-                                "display_choice": lbl,
-                                "match_label": f"{ht} vs {at}",
-                            },
-                            is_locked=lk,
-                        ),
-                    )
+                      st.markdown(
+                          '<div class="market-group-title">สูง / ต่ำ</div>',
+                          unsafe_allow_html=True,
+                      )
+                      ou1, ou2 = st.columns(2)
 
-                    st.markdown(
-                        '<div class="market-group-title">สูง / ต่ำ</div>',
-                        unsafe_allow_html=True,
-                    )
-                    ou1, ou2 = st.columns(2)
+                      over_btn_text = build_spaced_button_text("สูง", t_line, over_odds)
+                      over_clean_text = clean_choice_display(over_btn_text)
+                      render_pick_cell(
+                          ou1,
+                          is_picked=(
+                              current_pick is not None
+                              and current_pick.get("slot") == "over"
+                              and not is_locked
+                          ),
+                          btn_text=over_btn_text,
+                          key=f"pick_over_{pick_key}",
+                          is_disabled=is_locked,
+                          on_click_fn=lambda k=pick_key, mid=m_id, lbl=over_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
+                              k,
+                              "over",
+                              {
+                                  "match_id": mid,
+                                  "choice": f"[{mid}] {lbl}",
+                                  "display_choice": lbl,
+                                  "match_label": f"{ht} vs {at}",
+                              },
+                              is_locked=lk,
+                          ),
+                      )
 
-                    over_btn_text = build_spaced_button_text("สูง", t_line, over_odds)
-                    over_clean_text = clean_choice_display(over_btn_text)
-                    render_pick_cell(
-                        ou1,
-                        is_picked=(
-                            current_pick is not None
-                            and current_pick.get("slot") == "over"
-                            and not is_locked
-                        ),
-                        btn_text=over_btn_text,
-                        key=f"pick_over_{pick_key}",
-                        is_disabled=is_locked,
-                        on_click_fn=lambda k=pick_key, mid=m_id, lbl=over_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
-                            k,
-                            "over",
-                            {
-                                "match_id": mid,
-                                "choice": f"[{mid}] {lbl}",
-                                "display_choice": lbl,
-                                "match_label": f"{ht} vs {at}",
-                            },
-                            is_locked=lk,
-                        ),
-                    )
+                      under_btn_text = build_spaced_button_text("ต่ำ", t_line, under_odds)
+                      under_clean_text = clean_choice_display(under_btn_text)
+                      render_pick_cell(
+                          ou2,
+                          is_picked=(
+                              current_pick is not None
+                              and current_pick.get("slot") == "under"
+                              and not is_locked
+                          ),
+                          btn_text=under_btn_text,
+                          key=f"pick_under_{pick_key}",
+                          is_disabled=is_locked,
+                          on_click_fn=lambda k=pick_key, mid=m_id, lbl=under_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
+                              k,
+                              "under",
+                              {
+                                  "match_id": mid,
+                                  "choice": f"[{mid}] {lbl}",
+                                  "display_choice": lbl,
+                                  "match_label": f"{ht} vs {at}",
+                              },
+                              is_locked=lk,
+                          ),
+                      )
 
-                    under_btn_text = build_spaced_button_text("ต่ำ", t_line, under_odds)
-                    under_clean_text = clean_choice_display(under_btn_text)
-                    render_pick_cell(
-                        ou2,
-                        is_picked=(
-                            current_pick is not None
-                            and current_pick.get("slot") == "under"
-                            and not is_locked
-                        ),
-                        btn_text=under_btn_text,
-                        key=f"pick_under_{pick_key}",
-                        is_disabled=is_locked,
-                        on_click_fn=lambda k=pick_key, mid=m_id, lbl=under_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
-                            k,
-                            "under",
-                            {
-                                "match_id": mid,
-                                "choice": f"[{mid}] {lbl}",
-                                "display_choice": lbl,
-                                "match_label": f"{ht} vs {at}",
-                            },
-                            is_locked=lk,
-                        ),
-                    )
-
-                    st.markdown(
-                        '<div class="match-end-divider"></div>', unsafe_allow_html=True
-                    )
-
+                      st.markdown(
+                          '<div class="match-end-divider"></div>', unsafe_allow_html=True
+                      )
   with slip_col:
     st.markdown('<div class="slip-box">', unsafe_allow_html=True)
     picks_list = list(st.session_state.selected_picks_by_match.items())
