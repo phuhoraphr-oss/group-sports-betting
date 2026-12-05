@@ -2222,7 +2222,11 @@ try:
         f' {remaining_credits_display} เครดิต</div>',
         unsafe_allow_html=True,
     )
-
+    if str(active_player_name or "").strip():
+      st.markdown(
+          f'<div class="credit-plain-text">{html.escape(str(active_player_name).strip())}</div>',
+          unsafe_allow_html=True,
+      )
   if is_admin:
     with st.expander(
         "หลังบ้านผู้ดูแลระบบ: ดึงสกอร์จาก API + สถิติรอบ/30วัน + เคลียร์ยอด + Log เครดิต",
