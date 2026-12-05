@@ -40,6 +40,18 @@ st.markdown(
         .stApp p, .stApp span, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp div {
             color: #0f172a;
         }
+        [data-testid="stExpander"],
+[data-testid="stExpander"] details,
+[data-testid="stExpander"] summary,
+[data-testid="stExpanderDetails"] {
+    background-color: #F8FCFF !important;
+    border: 1px solid #B6D7F0 !important;
+    color: #0f172a !important;
+}
+
+[data-testid="stExpander"] summary:hover {
+    background-color: #EDF6FC !important;
+}
 
         div[data-testid="stDialog"] > div > div {
             width: 72vw !important;
