@@ -3116,7 +3116,11 @@ try:
         """,
         unsafe_allow_html=True,
     )
-    render_slips_dataframe(df_my_slips)
+  render_slips_dataframe(
+    df_my_slips.iloc[::-1],
+    page_size=5,
+    key_prefix=f"user_slips_{history_view_mode}",
+  )
 
   df_my_credit_logs, my_cycle_added_credits = build_credit_log_display_df(
       df_credit_logs,
