@@ -2719,7 +2719,7 @@ try:
   now_dt = _now_th()
 
   with board_col:
-    import base64
+  import base64
 
         logo_b64 = ""
         for _p in ["logo.png", "assets/logo.png"]:
@@ -2734,6 +2734,16 @@ try:
             " />"
             if logo_b64
             else "⚽"
+        )
+
+        st.markdown(
+            f"""
+            <div class="brand-header" style="background:transparent !important;box-shadow:none !important;border:none !important;">
+                <div class="brand-logo-box" style="background:transparent !important;border:none !important;box-shadow:none !important;">{_logo_html}</div>
+                <div class="brand-title">รายการแข่งขันฟุตบอล</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
 
         st.markdown(
