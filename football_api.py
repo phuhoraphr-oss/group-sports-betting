@@ -6,12 +6,21 @@ APIFOOTBALL_BASE_URL = "https://apiv3.apifootball.com/"
 
 FINISHED_STATUSES = {"FT", "AET", "PEN", "FINISHED"}
 CLUB_PREFIX_SUFFIX_RE = re.compile(
-    r"\b(fc|sc|sv|fk|if|bk|sk|ik|afc|cf|ud|cd|sd|ac|as|us|rc|ca|cd|nk|fk)\b",
+    r"\b(fc|sc|sv|fk|if|bk|sk|ik|afc|cf|ud|cd|sd|ac|as|us|rc|ca|nk)\b",
     flags=re.IGNORECASE,
 )
 
-# เติมชื่อย่อหรือชื่อทีมที่พบบ่อยในแต่ละลีกเพิ่มได้เรื่อย ๆ
+# แปลชื่อทีมภาษาไทยให้เป็นชื่อมาตรฐานอังกฤษก่อนเทียบกับข้อมูลจาก API
+THAI_TEAM_TO_EN = {
+    "เอฟซี ออสส์": "top oss",
+    "ออสส์": "top oss",
+    "อัลเมเร่ ซิตี้": "almere city",
+    "อัลเมเร ซิตี้": "almere city",
+}
+
 TEAM_ALIASES = {
+    "top oss": ["fc oss", "oss"],
+    "almere city": ["almere city fc"],
     "manchester united": ["man utd", "man united"],
     "manchester city": ["man city"],
     "tottenham hotspur": ["tottenham", "spurs"],
@@ -40,16 +49,26 @@ TEAM_ALIASES = {
 
 
 def canonical_team_name(name: str) -> str:
-  raw = str(name or "").lower().replace("*", " ").replace("&", " ")
+  raw_orig = " ".join(str(name or "").replace("*", " ").split()).strip()
+  if not raw_orig:
+    return ""
+  if raw_orig in THAI_TEAM_TO_EN:
+    raw = THAI_TEAM_TO_EN[raw_orig]
+  else:
+    raw = raw_orig.lower()
+
+  raw = raw.replace("&", " ")
   raw = re.sub(r"[^\w\s\u0E00-\u0E7F-]", " ", raw)
   cleaned = " ".join(raw.split()).strip()
   if not cleaned:
     return ""
+
   if cleaned in TEAM_ALIASES:
     return cleaned
   for canon, aliases in TEAM_ALIASES.items():
     if cleaned == canon or cleaned in aliases:
       return canon
+
   stripped = CLUB_PREFIX_SUFFIX_RE.sub(" ", cleaned)
   stripped = " ".join(stripped.split()).strip()
   if stripped in TEAM_ALIASES:
