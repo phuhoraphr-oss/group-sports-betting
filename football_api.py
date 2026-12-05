@@ -27,7 +27,11 @@ TEAM_ALIASES = {
     "newcastle united": ["newcastle", "newcastle utd"],
     "west ham united": ["west ham"],
     "wolverhampton wanderers": ["wolves", "wolverhampton"],
-    "brighton hove albion": ["brighton", "brighton and hove albion", "brighton & hove albion"],
+    "brighton hove albion": [
+        "brighton",
+        "brighton and hove albion",
+        "brighton & hove albion",
+    ],
     "nottingham forest": ["nottm forest", "nott'm forest", "nottingham"],
     "crystal palace": ["palace"],
     "leicester city": ["leicester"],
@@ -141,7 +145,11 @@ def sync_football_scores_to_matches(
     res_str = _extract_finished_score(ev)
     if not res_str:
       continue
-    ev_id = str(ev.get("match_id", "")).strip()
+    ev_id = (
+        str(ev.get("match_id", ""))
+        .replace(".0", "", regex=False)
+        .strip()
+    )
     h_canon = canonical_team_name(ev.get("match_hometeam_name", ""))
     a_canon = canonical_team_name(ev.get("match_awayteam_name", ""))
     if ev_id and ev_id not in by_match_id:
@@ -150,11 +158,21 @@ def sync_football_scores_to_matches(
       by_pair[(h_canon, a_canon)] = res_str
 
   out_df = df_matches.copy()
-    if "result" not in out_df.columns:
-        out_df["result"] = ""
-    out_df["result"] = out_df["result"].astype("object")
-    if "match_id" in out_df.columns:
-        out_df["match_id"] = out_df["match_id"].astype(str)
+  for col in out_df.columns:
+    if pd.api.types.is_integer_dtype(out_df[col]):
+      out_df[col] = out_df[col].astype("object")
+
+  if "result" not in out_df.columns:
+    out_df["result"] = ""
+  out_df["result"] = out_df["result"].astype("object")
+
+  if "match_id" in out_df.columns:
+    out_df["match_id"] = (
+        out_df["match_id"]
+        .astype(str)
+        .str.replace(r"\.0$", "", regex=True)
+        .str.strip()
+    )
 
   updated_count = 0
   for idx, row in out_df.iterrows():
@@ -162,7 +180,11 @@ def sync_football_scores_to_matches(
     if cur_res and cur_res != "-":
       continue
 
-    mid = str(row.get("match_id", "")).strip()
+    mid = (
+        str(row.get("match_id", ""))
+        .replace(".0", "", regex=False)
+        .strip()
+    )
     h_canon = canonical_team_name(row.get("home_team", ""))
     a_canon = canonical_team_name(row.get("away_team", ""))
 
