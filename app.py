@@ -2223,7 +2223,7 @@ try:
         f' {remaining_credits_display} เครดิต</div>',
         unsafe_allow_html=True,
     )
-    if str(active_player_name or "").strip():
+  if str(active_player_name or "").strip():
       st.markdown(
           f'<div style="font-size: 0.875rem; font-weight: 600; color: #374151;'
           f' margin-top: 0rem; margin-bottom: 0.5rem;">ชื่อสมาชิก:'
