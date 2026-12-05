@@ -453,7 +453,7 @@ MONTHLY_STATS_DAYS = 30
 SESSION_TTL_SECONDS = 2 * 60 * 60
 DEFAULT_AUTH_SECRET = "sports-match-board-fixed-secret-2026"
 
-API_KEY = "38c8607e5226f8feb74421aea837750b7dbcda0017e4ff425176845e74339160"
+API_KEY = st.secrets.get("APIFOOTBALL_KEY", "")
 BASE_URL = "https://apiv3.apifootball.com/"
 
 WIDE_GAP = "\u00A0\u00A0\u00A0\u00A0"
