@@ -149,9 +149,12 @@ def sync_football_scores_to_matches(
     if h_canon and a_canon and (h_canon, a_canon) not in by_pair:
       by_pair[(h_canon, a_canon)] = res_str
 
-  out_df = df_matches.copy()
-  if "result" not in out_df.columns:
-    out_df["result"] = ""
+out_df = df_matches.copy()
+    if "result" not in out_df.columns:
+        out_df["result"] = ""
+    out_df["result"] = out_df["result"].astype("object")
+    if "match_id" in out_df.columns:
+        out_df["match_id"] = out_df["match_id"].astype(str)
 
   updated_count = 0
   for idx, row in out_df.iterrows():
