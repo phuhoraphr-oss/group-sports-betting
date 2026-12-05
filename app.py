@@ -2069,17 +2069,8 @@ try:
     clear_login_query_param()
 
   token_param = st.query_params.get("auth")
-  if st.session_state.logged_in_user is None and token_param:
-    verified_auth = parse_and_verify_auth_token(token_param)
-    if verified_auth:
-      auth_uname, auth_exp = verified_auth
-      st.session_state.session_exp_ts = auth_exp
-      st.session_state.logged_in_user = {
-          "username": auth_uname,
-          "display_name": auth_uname,
-          "role": "user",
-          "base_credits": float(DEFAULT_CREDITS),
-      }
+  if token_param:
+      clear_login_query_param()
     else:
       clear_login_query_param()
 
