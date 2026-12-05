@@ -14,6 +14,7 @@ import gspread
 from settlement_helper import build_slip_backup_status_map, resolve_slip_outcome
 from gspread.exceptions import APIError
 from google.oauth2.service_account import Credentials
+from football_api import canonical_team_name, sync_football_scores_to_matches
 import pandas as pd
 import requests
 import streamlit as st
@@ -2033,27 +2034,23 @@ def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
   to_str = (today + timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
 
   parsed_dates = []
-  for t_val in df_matches.get("time", []):
-    dt_obj = parse_deadline(t_val)
-    if dt_obj:
-      parsed_dates.append(dt_obj.date())
+  if df_matches is not None and not df_matches.empty:
+    for t_val in df_matches.get("time", []):
+      dt_obj = parse_deadline(t_val)
+      if dt_obj:
+        parsed_dates.append(dt_obj.date())
+
   if parsed_dates:
     min_d = min(parsed_dates) - timedelta(days=extra_days_pad)
     max_d = max(parsed_dates) + timedelta(days=extra_days_pad)
-    from_str = min(min_d, today - timedelta(days=extra_days_pad)).strftime(
-        "%Y-%m-%d"
-    )
-    to_str = max(max_d, today + timedelta(days=extra_days_pad)).strftime(
-        "%Y-%m-%d"
-    )
+    from_str = min(min_d, today - timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
+    to_str = max(max_d, today + timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
 
+  api_key = st.secrets.get("APIFOOTBALL_KEY", "")
   api_events = fetch_apifootball_scores(from_str, to_str)
 
-  updated_df = df_matches.copy()
-  matched_count = 0
   unmatched_teams = []
   api_sample_labels = []
-
   for ev in api_events:
     h_a = str(ev.get("match_hometeam_name", "")).strip()
     a_a = str(ev.get("match_awayteam_name", "")).strip()
@@ -2062,37 +2059,26 @@ def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
     if h_a or a_a:
       api_sample_labels.append(
           f"{h_a} vs {a_a}"
-          + (f" ({lg_a}" if lg_a else "")
+          + (f" ({lg_a})" if lg_a else "")
           + (f" [{dt_a}]" if dt_a else "")
           + (")" if lg_a else "")
       )
 
-  for idx, r in updated_df.iterrows():
-    h_local = strip_stars_and_spaces(r.get("home_team", ""))
-    a_local = strip_stars_and_spaces(r.get("away_team", ""))
-    if not h_local or not a_local:
-      continue
+  updated_df, matched_count = sync_football_scores_to_matches(
+      df_matches=df_matches,
+      api_key=api_key,
+      from_date=from_str,
+      to_date=to_str,
+  )
 
-    found_match = False
-    for ev in api_events:
-      h_api = str(ev.get("match_hometeam_name", "")).strip()
-      a_api = str(ev.get("match_awayteam_name", "")).strip()
-      if team_matches_api(h_local, h_api) and team_matches_api(a_local, a_api):
-        found_match = True
-        h_score = str(ev.get("match_hometeam_score", "")).strip()
-        a_score = str(ev.get("match_awayteam_score", "")).strip()
-        status_api = str(ev.get("match_status", "")).strip().upper()
-        if h_score != "" and a_score != "":
-          score_label = f"{h_score}-{a_score}"
-          if status_api in ["FT", "AET", "PEN", "FINISHED"]:
-            updated_df.at[idx, "result"] = f"FT {score_label}"
-          else:
-            updated_df.at[idx, "result"] = score_label
-          matched_count += 1
-        break
-
-    if not found_match:
-      unmatched_teams.append(f"{h_local} vs {a_local}")
+  if updated_df is not None and not updated_df.empty:
+    for _, r in updated_df.iterrows():
+      res_val = str(r.get("result", "")).strip()
+      if not res_val or res_val == "-":
+        h_local = strip_stars_and_spaces(r.get("home_team", ""))
+        a_local = strip_stars_and_spaces(r.get("away_team", ""))
+        if h_local and a_local:
+          unmatched_teams.append(f"{h_local} vs {a_local}")
 
   save_matches_everywhere(updated_df)
   users_out_df, updated_bets = recalculate_users_from_matches(
@@ -2109,7 +2095,6 @@ def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
       unmatched_teams,
       api_sample_labels,
   )
-
 
 try:
   if "data_cache_buster" not in st.session_state:
