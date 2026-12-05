@@ -2722,14 +2722,14 @@ with board_col:
       import base64
       import os
 
-      logo_b64 = ""
-      for _p in ["logo.png", "assets/logo.png"]:
+  logo_b64 = ""
+  for _p in ["logo.png", "assets/logo.png"]:
           if os.path.exists(_p):
               with open(_p, "rb") as _f:
                   logo_b64 = base64.b64encode(_f.read()).decode("utf-8")
               break
 
-      _logo_html = (
+  _logo_html = (
           f'<img src="data:image/jpeg;base64,{logo_b64}"'
           ' style="width:56px;height:56px;object-fit:contain;border-radius:10px;"'
           " />"
