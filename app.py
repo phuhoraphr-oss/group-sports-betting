@@ -44,13 +44,13 @@ st.markdown(
 [data-testid="stExpander"] details,
 [data-testid="stExpander"] summary,
 [data-testid="stExpanderDetails"] {
-    background-color: #F8FCFF !important;
-    border: 1px solid #B6D7F0 !important;
+    background-color: #E3F2FD !important;
+    border: 1px solid #90CAF9 !important;
     color: #0f172a !important;
 }
 
 [data-testid="stExpander"] summary:hover {
-    background-color: #EDF6FC !important;
+    background-color: #D2E9FC !important;
 }
 
         div[data-testid="stDialog"] > div > div {
