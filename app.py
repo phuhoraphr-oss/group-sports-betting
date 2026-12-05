@@ -2524,14 +2524,69 @@ try:
             hide_index=True,
         )
 
-      st.markdown("**ประวัติการแทงทั้งหมดในชีต (เก็บข้อมูลย้อนหลังทั้งหมด)**")
-      df_all_slips, _, _ = build_grouped_bet_history(
-          df_bets, df_matches, filter_player=None
-      )
-      if df_all_slips.empty:
-        st.info("ยังไม่มีประวัติการแทงในระบบครับ")
+      st.markdown("**ประวัติการแทงทั้งหมดในชีท (เก็บข้อมูลย้อนหลังทั้งหมด)**")
+    player_options = ["ทั้งหมด"]
+    if not df_bets.empty:
+      for col_name in ["ผู้แทง", "player", "username", "ชื่อสมาชิก"]:
+        if col_name in df_bets.columns:
+          vals = (
+              df_bets[col_name]
+              .dropna()
+              .astype(str)
+              .str.strip()
+          )
+          vals = sorted([v for v in vals.unique().tolist() if v])
+          if vals:
+            player_options.extend(vals)
+            break
+
+    selected_player = st.selectbox(
+        "เลือกดูประวัติตามสมาชิก",
+        options=player_options,
+        key="admin_history_player_filter",
+    )
+    player_filter_arg = None if selected_player == "ทั้งหมด" else selected_player
+
+    df_all_slips, _, _ = build_grouped_bet_history(
+        df_bets, df_matches, filter_player=player_filter_arg
+    )
+    if df_all_slips.empty:
+      st.info("ยังไม่มีประวัติการแทงในระบบครับ")
+    else:
+      df_sorted_slips = df_all_slips.copy()
+      if "เวลา" in df_sorted_slips.columns:
+        df_sorted_slips["_sort_dt"] = pd.to_datetime(
+            df_sorted_slips["เวลา"], errors="coerce"
+        )
+        df_sorted_slips = df_sorted_slips.sort_values(
+            by="_sort_dt", ascending=False, na_position="last"
+        ).drop(columns=["_sort_dt"])
       else:
-        render_slips_dataframe(df_all_slips)
+        df_sorted_slips = df_sorted_slips.iloc[::-1]
+
+      df_sorted_slips = df_sorted_slips.reset_index(drop=True)
+      page_size = 10
+      total_rows = len(df_sorted_slips)
+      total_pages = max(1, (total_rows + page_size - 1) // page_size)
+
+      col_p1, col_p2, col_p3 = st.columns([2, 2, 3])
+      with col_p1:
+        current_page = st.number_input(
+            "หน้า",
+            min_value=1,
+            max_value=total_pages,
+            value=1,
+            step=1,
+            key="admin_history_page_num",
+        )
+      with col_p2:
+        st.caption(f"หน้า {current_page} / {total_pages}")
+      with col_p3:
+        st.caption(f"ทั้งหมด {total_rows} รายการ (แสดงทีละ {page_size} รายการ)")
+
+      start_idx = (current_page - 1) * page_size
+      end_idx = start_idx + page_size
+      render_slips_dataframe(df_sorted_slips.iloc[start_idx:end_idx])
 
   board_col, slip_col = st.columns([7, 3])
   now_dt = _now_th()
