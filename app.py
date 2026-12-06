@@ -14,7 +14,7 @@ import gspread
 from settlement_helper import build_slip_backup_status_map, resolve_slip_outcome
 from gspread.exceptions import APIError
 from google.oauth2.service_account import Credentials
-from football_api import canonical_team_name, sync_football_scores_to_matches
+from football_api import canonical_team_name, fetch_apifootball_events, sync_football_scores_to_matches
 import pandas as pd
 import requests
 import streamlit as st
