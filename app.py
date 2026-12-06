@@ -1671,14 +1671,14 @@ def build_grouped_bet_history(
       and "match_id" in matches_df.columns
   ):
     for _, m_r in matches_df.iterrows():
-      mid = str(m_r.get("match_id", "")).strip()
+      mid = _clean_match_id_safe(m_r.get("match_id", ""))
       if mid:
         match_lookup[mid] = m_r
 
   df = bets_df.copy()
   df["timestamp_str"] = df.get("timestamp", "").astype(str).str.strip()
   df["player_str"] = df["player_name"].astype(str).str.strip()
-  df["match_id_str"] = df.get("match_id", "").astype(str).str.strip()
+  df["match_id_str"] = df.get("match_id", "").apply(_clean_match_id_safe)
   df["choice_str"] = df.get("choice", "").astype(str).str.strip()
   df["saved_title_str"] = df.get("match_title", "").astype(str).str.strip()
   df["saved_res_str"] = df.get("settled_result", "").astype(str).str.strip()
@@ -1733,7 +1733,7 @@ def build_grouped_bet_history(
     any_half_loss = False
 
     for _, item in grp.iterrows():
-      mid = item["match_id_str"]
+      mid = _clean_match_id_safe(item["match_id_str"])
       clean_choice = clean_choice_display(item["choice_str"])
       formatted_choice = format_choice_with_water(clean_choice)
       leg_odds = extract_odds_from_choice(clean_choice)
@@ -1791,13 +1791,15 @@ def build_grouped_bet_history(
     )
     est_win = slip_stake * initial_mult
 
-    slip_result_text, actual_payout_text, actual_payout_num, is_settled = resolve_slip_outcome(
-        any_full_loss=any_full_loss,
-        any_pending=any_pending,
-        any_half_win=any_half_win,
-        any_half_loss=any_half_loss,
-        slip_stake=slip_stake,
-        actual_mult=actual_mult,
+    slip_result_text, actual_payout_text, actual_payout_num, is_settled = (
+        resolve_slip_outcome(
+            any_full_loss=any_full_loss,
+            any_pending=any_pending,
+            any_half_win=any_half_win,
+            any_half_loss=any_half_loss,
+            slip_stake=slip_stake,
+            actual_mult=actual_mult,
+        )
     )
 
     in_window = True
