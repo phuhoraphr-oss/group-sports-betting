@@ -2095,11 +2095,18 @@ def _get_apifootball_key() -> str:
           return str(val).strip()
     except Exception:
       pass
+  try:
+    if "gcp_service_account" in st.secrets:
+      gcp_sec = st.secrets["gcp_service_account"]
+      for sec_key in ("APIFOOTBALL_KEY", "apifootball_key"):
+        if sec_key in gcp_sec and str(gcp_sec[sec_key] or "").strip():
+          return str(gcp_sec[sec_key]).strip()
+  except Exception:
+    pass
   env_val = str(os.environ.get("APIFOOTBALL_KEY", "") or "").strip()
   if env_val:
     return env_val
   return str(globals().get("API_KEY", "") or "").strip()
-
 def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
   today = _now_th().date()
   from_str = (today - timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
