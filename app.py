@@ -5,6 +5,7 @@ import hmac
 import math
 import html
 from pathlib import Path
+import os
 import re
 import threading
 import time
@@ -2085,6 +2086,25 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
   return users_out_df, updated_bets
 
 
+def _get_apifootball_key() -> str:
+  try:
+    val = st.secrets.get("APIFOOTBALL_KEY", "")
+    if str(val or "").strip():
+      return str(val).strip()
+  except Exception:
+    pass
+  try:
+    if "APIFOOTBALL_KEY" in st.secrets:
+      val = st.secrets["APIFOOTBALL_KEY"]
+      if str(val or "").strip():
+        return str(val).strip()
+  except Exception:
+    pass
+  if str(globals().get("API_KEY", "") or "").strip():
+    return str(globals().get("API_KEY")).strip()
+  return str(os.environ.get("APIFOOTBALL_KEY", "") or "").strip()
+
+
 def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
   today = _now_th().date()
   from_str = (today - timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
@@ -2100,10 +2120,14 @@ def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
   if parsed_dates:
     min_d = min(parsed_dates) - timedelta(days=extra_days_pad)
     max_d = max(parsed_dates) + timedelta(days=extra_days_pad)
-    from_str = min(min_d, today - timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
-    to_str = max(max_d, today + timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
+    from_str = min(min_d, today - timedelta(days=extra_days_pad)).strftime(
+        "%Y-%m-%d"
+    )
+    to_str = max(max_d, today + timedelta(days=extra_days_pad)).strftime(
+        "%Y-%m-%d"
+    )
 
-  api_key = st.secrets.get("APIFOOTBALL_KEY", "")
+  api_key = _get_apifootball_key()
   api_events = fetch_apifootball_events(
       api_key=api_key,
       from_date=from_str,
