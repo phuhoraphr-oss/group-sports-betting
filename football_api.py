@@ -249,20 +249,32 @@ def fetch_apifootball_events(
     api_key: str,
     from_date: str,
     to_date: str,
+    league_id: str = "",
     timeout: int = 20,
 ):
-  if not api_key:
-    return []
+  clean_key = str(api_key or "").strip()
+  if not clean_key:
+    raise ValueError("ไม่พบ APIFOOTBALL_KEY กรุณาตั้งค่าใน Streamlit Secrets")
+
   params = {
       "action": "get_events",
-      "from": from_date,
-      "to": to_date,
-      "APIkey": api_key,
+      "from": str(from_date).strip(),
+      "to": str(to_date).strip(),
+      "APIkey": clean_key,
   }
+  if str(league_id or "").strip():
+    params["league_id"] = str(league_id).strip()
+
   resp = requests.get(APIFOOTBALL_BASE_URL, params=params, timeout=timeout)
   resp.raise_for_status()
   data = resp.json()
-  return data if isinstance(data, list) else []
+
+  if isinstance(data, list):
+    return data
+  if isinstance(data, dict):
+    msg = data.get("message") or data.get("error") or str(data)
+    raise RuntimeError(f"APIFootball แจ้งเตือน: {msg}")
+  raise RuntimeError(f"APIFootball ตอบกลับรูปแบบไม่คาดคิด: {type(data).__name__}")
 
 
 def _extract_finished_score(ev: dict) -> str:
@@ -289,6 +301,7 @@ def sync_football_scores_to_matches(
     api_key: str,
     from_date: str,
     to_date: str,
+    league_id: str = "",
 ):
   if df_matches is None or df_matches.empty:
     return df_matches, 0
@@ -297,12 +310,14 @@ def sync_football_scores_to_matches(
       api_key=api_key,
       from_date=from_date,
       to_date=to_date,
+      league_id=league_id,
   )
   if not events:
     return df_matches.copy(), 0
 
   by_match_id = {}
   by_pair = {}
+  id_by_pair = {}
   for ev in events:
     res_str = _extract_finished_score(ev)
     if not res_str:
@@ -312,8 +327,11 @@ def sync_football_scores_to_matches(
     a_canon = canonical_team_name(ev.get("match_awayteam_name", ""))
     if ev_id and ev_id not in by_match_id:
       by_match_id[ev_id] = res_str
-    if h_canon and a_canon and (h_canon, a_canon) not in by_pair:
-      by_pair[(h_canon, a_canon)] = res_str
+    if h_canon and a_canon:
+      if (h_canon, a_canon) not in by_pair:
+        by_pair[(h_canon, a_canon)] = res_str
+      if ev_id and (h_canon, a_canon) not in id_by_pair:
+        id_by_pair[(h_canon, a_canon)] = ev_id
 
   out_df = df_matches.copy()
   for col in out_df.columns:
@@ -324,8 +342,9 @@ def sync_football_scores_to_matches(
     out_df["result"] = ""
   out_df["result"] = out_df["result"].astype("object")
 
-  if "match_id" in out_df.columns:
-    out_df["match_id"] = out_df["match_id"].apply(_clean_id_str).astype("object")
+  if "match_id" not in out_df.columns:
+    out_df["match_id"] = ""
+  out_df["match_id"] = out_df["match_id"].apply(_clean_id_str).astype("object")
 
   updated_count = 0
   for idx, row in out_df.iterrows():
@@ -342,6 +361,8 @@ def sync_football_scores_to_matches(
       matched_res = by_match_id[mid]
     elif h_canon and a_canon and (h_canon, a_canon) in by_pair:
       matched_res = by_pair[(h_canon, a_canon)]
+      if not mid and (h_canon, a_canon) in id_by_pair:
+        out_df.at[idx, "match_id"] = id_by_pair[(h_canon, a_canon)]
 
     if matched_res:
       out_df.at[idx, "result"] = matched_res
