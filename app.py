@@ -2130,10 +2130,6 @@ def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
     )
 
   api_key = _get_apifootball_key()
-  st.info(
-    f"DEBUG -> key_len={len(api_key or '')} |"
-    f" keys={list(st.secrets.keys())}"
-)
   api_events = fetch_apifootball_events(
       api_key=api_key,
       from_date=from_str,
