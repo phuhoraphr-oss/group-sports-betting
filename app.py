@@ -455,7 +455,7 @@ MONTHLY_STATS_DAYS = 30
 SESSION_TTL_SECONDS = 2 * 60 * 60
 DEFAULT_AUTH_SECRET = "sports-match-board-fixed-secret-2026"
 
-API_KEY = st.secrets.get("APIFOOTBALL_KEY", "")
+API_KEY = ""
 BASE_URL = "https://apiv3.apifootball.com/"
 
 WIDE_GAP = "\u00A0\u00A0\u00A0\u00A0"
@@ -2087,23 +2087,18 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
 
 
 def _get_apifootball_key() -> str:
-  try:
-    val = st.secrets.get("APIFOOTBALL_KEY", "")
-    if str(val or "").strip():
-      return str(val).strip()
-  except Exception:
-    pass
-  try:
-    if "APIFOOTBALL_KEY" in st.secrets:
-      val = st.secrets["APIFOOTBALL_KEY"]
-      if str(val or "").strip():
-        return str(val).strip()
-  except Exception:
-    pass
-  if str(globals().get("API_KEY", "") or "").strip():
-    return str(globals().get("API_KEY")).strip()
-  return str(os.environ.get("APIFOOTBALL_KEY", "") or "").strip()
-
+  for sec_key in ("APIFOOTBALL_KEY", "apifootball_key"):
+    try:
+      if sec_key in st.secrets:
+        val = st.secrets[sec_key]
+        if str(val or "").strip():
+          return str(val).strip()
+    except Exception:
+      pass
+  env_val = str(os.environ.get("APIFOOTBALL_KEY", "") or "").strip()
+  if env_val:
+    return env_val
+  return str(globals().get("API_KEY", "") or "").strip()
 
 def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
   today = _now_th().date()
