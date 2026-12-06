@@ -1460,11 +1460,13 @@ def calc_leg_multiplier(odds_val, outcome_code):
 
 def evaluate_raw_result_string(raw_res, choice_text):
   res_str = str(raw_res or "").strip()
-  if not res_str or res_str == "-":
-    return "PENDING", "รอผล", "", extract_odds_from_choice(choice_text)
-
   odds = extract_odds_from_choice(choice_text)
+  if not res_str or res_str == "-":
+    return "PENDING", "รอผล", "", odds
+
   upper_res = res_str.upper()
+  if upper_res in {"PENDING", "WAIT", "WAITING", "รอผล", "รอการแข่งขัน", "NONE", "NAN"}:
+    return "PENDING", "รอผล", "", odds
 
   score_match = re.search(r"(\d+)\s*[-:]\s*(\d+)", res_str)
   score_str = (
@@ -1604,7 +1606,7 @@ def evaluate_raw_result_string(raw_res, choice_text):
       return "L", "แพ้", score_str, calc_leg_multiplier(odds, "L")
     return "D", "เสมอ", score_str, calc_leg_multiplier(odds, "D")
 
-  return "W", "ชนะ", score_str, calc_leg_multiplier(odds, "W")
+  return "PENDING", "รอผล", score_str, odds
 
 
 def toggle_match_pick(match_row_key, slot_name, payload, is_locked=False):
