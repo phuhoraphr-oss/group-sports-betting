@@ -2104,21 +2104,28 @@ def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
     to_str = max(max_d, today + timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
 
   api_key = st.secrets.get("APIFOOTBALL_KEY", "")
-  api_events = fetch_apifootball_scores(from_str, to_str)
+  api_events = fetch_apifootball_events(
+      api_key=api_key,
+      from_date=from_str,
+      to_date=to_str,
+  )
 
-  unmatched_teams = []
   api_sample_labels = []
+  api_canon_pairs = set()
   for ev in api_events:
     h_a = str(ev.get("match_hometeam_name", "")).strip()
     a_a = str(ev.get("match_awayteam_name", "")).strip()
     lg_a = str(ev.get("league_name", "")).strip()
     dt_a = str(ev.get("match_date", "")).strip()
+    h_c = canonical_team_name(h_a)
+    a_c = canonical_team_name(a_a)
+    if h_c and a_c:
+      api_canon_pairs.add((h_c, a_c))
     if h_a or a_a:
       api_sample_labels.append(
           f"{h_a} vs {a_a}"
           + (f" ({lg_a})" if lg_a else "")
           + (f" [{dt_a}]" if dt_a else "")
-          + (")" if lg_a else "")
       )
 
   updated_df, matched_count = sync_football_scores_to_matches(
@@ -2128,6 +2135,7 @@ def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
       to_date=to_str,
   )
 
+  unmatched_teams = []
   if updated_df is not None and not updated_df.empty:
     updated_df = updated_df.copy()
     for col in updated_df.columns:
@@ -2144,6 +2152,18 @@ def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
           updated_df["match_id"].str.lower().isin(["", "nan", "none", "nat"]),
           "match_id",
       ] = ""
+
+    for _, row in updated_df.iterrows():
+      cur_res = str(row.get("result", "")).strip()
+      if cur_res and cur_res != "-":
+        continue
+      h_raw = str(row.get("home_team", "")).strip()
+      a_raw = str(row.get("away_team", "")).strip()
+      h_c = canonical_team_name(h_raw)
+      a_c = canonical_team_name(a_raw)
+      if (h_c, a_c) not in api_canon_pairs and (h_raw or a_raw):
+        unmatched_teams.append(f"{h_raw} vs {a_raw}")
+
   save_matches_everywhere(updated_df)
   users_out_df, updated_bets = recalculate_users_from_matches(
       updated_df, df_bets, df_users
