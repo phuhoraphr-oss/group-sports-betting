@@ -860,46 +860,39 @@ def parse_deadline(time_val, now_dt=None):
 
   ref_now = _now_th(now_dt)
 
-  formats = [
+  # 1. กรณีมีวันที่ระบุมาด้วย (เช่น 2026-12-09 20:00 หรือ 09/12/2026 20:00)
+  date_formats = [
       "%Y-%m-%d %H:%M:%S",
       "%Y-%m-%d %H:%M",
-      "%Y-%m-%d",
       "%d/%m/%Y %H:%M:%S",
       "%d/%m/%Y %H:%M",
-      "%d/%m/%Y",
       "%m/%d/%Y %H:%M:%S",
       "%m/%d/%Y %H:%M",
   ]
-  for fmt in formats:
+  for fmt in date_formats:
     try:
       parsed_dt = datetime.strptime(text, fmt)
-      aware_dt = parsed_dt.replace(tzinfo=TZ_TH)
-      if (
-          fmt
-          in [
-              "%Y-%m-%d %H:%M:%S",
-              "%Y-%m-%d %H:%M",
-              "%d/%m/%Y %H:%M:%S",
-              "%d/%m/%Y %H:%M",
-              "%m/%d/%Y %H:%M:%S",
-              "%m/%d/%Y %H:%M",
-          ]
-          and aware_dt.date() == ref_now.date()
-          and aware_dt.hour < 7
-          and ref_now.hour >= 12
-      ):
-        return aware_dt + timedelta(days=1)
-      return aware_dt
+      return parsed_dt.replace(tzinfo=TZ_TH)
     except ValueError:
       continue
 
+  for d_only_fmt in ["%Y-%m-%d", "%d/%m/%Y"]:
+    try:
+      parsed_d = datetime.strptime(text, d_only_fmt).date()
+      return datetime.combine(parsed_d, datetime.min.time(), tzinfo=TZ_TH)
+    except ValueError:
+      continue
+
+  # 2. กรณีระบุแค่เวลา HH:MM หรือ HH:MM:SS (ไม่มีวันที่)
   for hm_fmt in ["%H:%M:%S", "%H:%M"]:
     try:
       parsed_hm = datetime.strptime(text, hm_fmt).time()
-      target_date = ref_now.date()
-      if parsed_hm.hour < 7 and ref_now.hour >= 12:
-        target_date = target_date + timedelta(days=1)
-      return datetime.combine(target_date, parsed_hm, tzinfo=TZ_TH)
+      candidate_dt = datetime.combine(ref_now.date(), parsed_hm, tzinfo=TZ_TH)
+
+      if parsed_hm.hour >= 12 and ref_now.hour < 7:
+        candidate_dt = candidate_dt - timedelta(days=1)
+
+      return candidate_dt
     except ValueError:
       continue
 
