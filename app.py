@@ -2,22 +2,23 @@ import base64
 from datetime import datetime, timedelta
 import hashlib
 import hmac
-import math
 import html
-from pathlib import Path
+import math
 import os
+from pathlib import Path
 import re
 import threading
 import time
 import uuid
 from zoneinfo import ZoneInfo
-import gspread
-from settlement_helper import build_slip_backup_status_map, resolve_slip_outcome
-from gspread.exceptions import APIError
-from google.oauth2.service_account import Credentials
+
 from football_api import canonical_team_name, fetch_apifootball_events, sync_football_scores_to_matches
+from google.oauth2.service_account import Credentials
+import gspread
+from gspread.exceptions import APIError
 import pandas as pd
 import requests
+from settlement_helper import build_slip_backup_status_map, resolve_slip_outcome
 import streamlit as st
 
 st.set_page_config(
@@ -814,8 +815,9 @@ def format_line_signed(line_val, force_opposite_sign=False):
   val_abs = abs(num)
   frac = val_abs % 1
   if abs(frac - 0.25) < 1e-6 or abs(frac - 0.75) < 1e-6:
-      return f"{sign_str}{val_abs:.2f}"
+    return f"{sign_str}{val_abs:.2f}"
   return f"{sign_str}{val_abs:.1f}"
+
 
 def format_line_unsigned(line_val):
   raw = strip_stars_and_spaces(line_val)
@@ -829,7 +831,6 @@ def format_line_unsigned(line_val):
   if abs(frac - 0.25) < 1e-6 or abs(frac - 0.75) < 1e-6:
     return f"{num:.2f}"
   return f"{num:.1f}".rstrip("0").rstrip(".")
- 
 
 
 def format_odds_clean(odds_val):
@@ -915,12 +916,6 @@ def get_match_lock_status(match_time_str, result_str, now_dt=None, cutoff_minute
 
   if deadline_dt is not None:
     deadline_th = _now_th(deadline_dt)
-    if (
-            deadline_th.hour < 7
-            and deadline_th.date() == now_th.date()
-        ):
-          deadline_th = deadline_th + timedelta(days=1)
-
     effective_deadline = deadline_th - timedelta(minutes=cutoff_minutes)
     if now_th >= effective_deadline:
       return True, "หมดเวลาแทง"
@@ -1188,7 +1183,9 @@ def update_user_credit_with_log_safe(
   with _SHEET_IO_LOCK:
     users_ws, _, _, credit_logs_ws = get_worksheets_cached()
     call_with_retry(
-        lambda: users_ws.update_cell(row_idx_in_sheet, 4, int(round(new_base_val)))
+        lambda: users_ws.update_cell(
+            row_idx_in_sheet, 4, int(round(new_base_val))
+        )
     )
     call_with_retry(
         lambda: credit_logs_ws.append_rows(
@@ -1213,8 +1210,12 @@ def build_credit_log_display_df(
   df["d_str"] = df["target_display_name"].astype(str).str.strip()
   df["act_str"] = df["action_type"].astype(str).str.strip()
   df["amt_num"] = pd.to_numeric(df["amount"], errors="coerce").fillna(0.0)
-  df["old_num"] = pd.to_numeric(df["old_base_credits"], errors="coerce").fillna(0.0)
-  df["new_num"] = pd.to_numeric(df["new_base_credits"], errors="coerce").fillna(0.0)
+  df["old_num"] = pd.to_numeric(df["old_base_credits"], errors="coerce").fillna(
+      0.0
+  )
+  df["new_num"] = pd.to_numeric(df["new_base_credits"], errors="coerce").fillna(
+      0.0
+  )
   df["adm_str"] = df["admin_name"].astype(str).str.strip()
   df["note_str"] = df["note"].astype(str).str.strip()
 
@@ -1223,8 +1224,12 @@ def build_credit_log_display_df(
 
   for _, r in df.iterrows():
     if filter_username or filter_display_name:
-      u_match = filter_username and (norm_key(r["u_str"]) == norm_key(filter_username))
-      d_match = filter_display_name and (norm_key(r["d_str"]) == norm_key(filter_display_name))
+      u_match = filter_username and (
+          norm_key(r["u_str"]) == norm_key(filter_username)
+      )
+      d_match = filter_display_name and (
+          norm_key(r["d_str"]) == norm_key(filter_display_name)
+      )
       if not (u_match or d_match):
         continue
 
@@ -1466,7 +1471,15 @@ def evaluate_raw_result_string(raw_res, choice_text):
     return "PENDING", "รอผล", "", odds
 
   upper_res = res_str.upper()
-  if upper_res in {"PENDING", "WAIT", "WAITING", "รอผล", "รอการแข่งขัน", "NONE", "NAN"}:
+  if upper_res in {
+      "PENDING",
+      "WAIT",
+      "WAITING",
+      "รอผล",
+      "รอการแข่งขัน",
+      "NONE",
+      "NAN",
+  }:
     return "PENDING", "รอผล", "", odds
 
   score_match = re.search(r"(\d+)\s*[-:]\s*(\d+)", res_str)
@@ -1862,7 +1875,10 @@ def render_slips_dataframe(df_slips, page_size=None, key_prefix="slips"):
     total_pages = max(1, math.ceil(total_items / page_size))
     page_key = f"{key_prefix}_page_select"
 
-    if page_key not in st.session_state or st.session_state[page_key] not in range(1, total_pages + 1):
+    if (
+        page_key not in st.session_state
+        or st.session_state[page_key] not in range(1, total_pages + 1)
+    ):
       st.session_state[page_key] = 1
 
     st.markdown(
@@ -1898,9 +1914,7 @@ def render_slips_dataframe(df_slips, page_size=None, key_prefix="slips"):
       )
 
     df_view = df_view.iloc[start_idx:end_idx]
-  display_cols = [
-      c for c in df_view.columns if not str(c).startswith("_")
-  ]
+  display_cols = [c for c in df_view.columns if not str(c).startswith("_")]
   ths = "".join(f"<th>{html.escape(str(c))}</th>" for c in display_cols)
   trs = []
   for _, row in df_view.iterrows():
@@ -2083,7 +2097,6 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
       )
 
   return users_out_df, updated_bets
-  return users_out_df, updated_bets
 
 
 def _get_apifootball_key() -> str:
@@ -2107,6 +2120,8 @@ def _get_apifootball_key() -> str:
   if env_val:
     return env_val
   return str(globals().get("API_KEY", "") or "").strip()
+
+
 def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
   today = _now_th().date()
   from_str = (today - timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
@@ -2206,6 +2221,7 @@ def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
       api_sample_labels,
   )
 
+
 try:
   if "data_cache_buster" not in st.session_state:
     st.session_state.data_cache_buster = 0
@@ -2233,9 +2249,9 @@ try:
 
   token_param = st.query_params.get("auth")
   if token_param:
-      clear_login_query_param()
+    clear_login_query_param()
   else:
-      clear_login_query_param()
+    clear_login_query_param()
 
   df_users, df_bets, df_matches, df_credit_logs = fetch_all_sheet_data(
       st.session_state.data_cache_buster, get_csv_mtime()
@@ -2369,19 +2385,19 @@ try:
     st.rerun()
 
   st.markdown(
-        f'<div style="font-size: 1.15rem; font-weight: 700; color: #111827;'
-        f' margin-bottom: 0.15rem;">เครดิตคงเหลือ:'
-        f' {remaining_credits_display} เครดิต</div>',
+      f'<div style="font-size: 1.15rem; font-weight: 700; color: #111827;'
+      f' margin-bottom: 0.15rem;">เครดิตคงเหลือ:'
+      f' {remaining_credits_display} เครดิต</div>',
+      unsafe_allow_html=True,
+  )
+  if str(active_player_name or "").strip():
+    st.markdown(
+        f'<div style="font-size: 0.875rem; font-weight: 600; color: #374151;'
+        f' margin-top: 0rem; margin-bottom: 0.5rem;">ชื่อสมาชิก:'
+        f' {html.escape(str(active_player_name).strip())}</div>',
         unsafe_allow_html=True,
     )
-  if str(active_player_name or "").strip():
-      st.markdown(
-          f'<div style="font-size: 0.875rem; font-weight: 600; color: #374151;'
-          f' margin-top: 0rem; margin-bottom: 0.5rem;">ชื่อสมาชิก:'
-          f' {html.escape(str(active_player_name).strip())}</div>',
-          unsafe_allow_html=True,
-      )
-        
+
   if is_admin:
     with st.expander(
         "หลังบ้านผู้ดูแลระบบ: ดึงสกอร์จาก API + สถิติรอบ/30วัน + เคลียร์ยอด + Log เครดิต",
@@ -2606,10 +2622,14 @@ try:
         c_col1, c_col2 = st.columns([2, 2])
         target_u = c_col1.selectbox("เลือกสมาชิก", options=target_usernames)
         target_row_u = df_users.loc[df_users["username"] == target_u].iloc[0]
-        target_disp_u = str(target_row_u.get("display_name", "")).strip() or target_u
+        target_disp_u = (
+            str(target_row_u.get("display_name", "")).strip() or target_u
+        )
         current_u_base = int(round(float(target_row_u["base_credits"])))
 
-        c_col2.markdown(f"เครดิตตั้งต้นปัจจุบันของ **{target_u}**: `{current_u_base:,}`")
+        c_col2.markdown(
+            f"เครดิตตั้งต้นปัจจุบันของ **{target_u}**: `{current_u_base:,}`"
+        )
         credit_mode = st.radio(
             "เลือกรูปแบบการทำรายการ",
             options=[
@@ -2692,7 +2712,6 @@ try:
     if df_raw_slips.empty:
       st.info("ยังไม่มีประวัติการแทงในระบบครับ")
     else:
-      # กำหนดคู่ชื่อ/user ที่เป็นคนเดียวกัน (ชื่อแรกในลิสต์จะเป็นชื่อหลักที่แสดง)
       alias_groups = [
           ["ทดสอบ1", "สมาชิก 01"],
       ]
@@ -2703,11 +2722,19 @@ try:
           alias_map[item.strip()] = canonical
 
       name_col = next(
-          (c for c in ["ผู้แทง", "ชื่อสมาชิก", "display_name"] if c in df_raw_slips.columns),
+          (
+              c
+              for c in ["ผู้แทง", "ชื่อสมาชิก", "display_name"]
+              if c in df_raw_slips.columns
+          ),
           None,
       )
       user_col = next(
-          (c for c in ["username", "user", "login_user"] if c in df_raw_slips.columns),
+          (
+              c
+              for c in ["username", "user", "login_user"]
+              if c in df_raw_slips.columns
+          ),
           None,
       )
 
@@ -2715,8 +2742,28 @@ try:
       name_to_user = {}
       for src_df in [globals().get("df_users"), df_bets]:
         if isinstance(src_df, pd.DataFrame) and not src_df.empty:
-          u_c = next((c for c in ["username", "user", "login_user"] if c in src_df.columns), None)
-          n_c = next((c for c in ["ผู้แทง", "ชื่อสมาชิก", "name", "player", "display_name"] if c in src_df.columns), None)
+          u_c = next(
+              (
+                  c
+                  for c in ["username", "user", "login_user"]
+                  if c in src_df.columns
+              ),
+              None,
+          )
+          n_c = next(
+              (
+                  c
+                  for c in [
+                      "ผู้แทง",
+                      "ชื่อสมาชิก",
+                      "name",
+                      "player",
+                      "display_name",
+                  ]
+                  if c in src_df.columns
+              ),
+              None,
+          )
           if u_c and n_c:
             for _, r in src_df[[u_c, n_c]].dropna(how="all").iterrows():
               u_val = str(r.get(u_c) or "").strip()
@@ -2732,7 +2779,9 @@ try:
         raw_u = str(row.get(user_col) or "").strip() if user_col else ""
 
         canon_n = alias_map.get(raw_n, raw_n)
-        u_final = raw_u or name_to_user.get(raw_n) or name_to_user.get(canon_n) or ""
+        u_final = (
+            raw_u or name_to_user.get(raw_n) or name_to_user.get(canon_n) or ""
+        )
         n_final = canon_n or user_to_name.get(u_final, "")
 
         if u_final and n_final and u_final != n_final:
@@ -2780,9 +2829,13 @@ try:
         allowed_set = label_to_names.get(selected_player, {selected_player})
         mask = pd.Series(False, index=df_raw_slips.index)
         if name_col:
-          mask = mask | df_raw_slips[name_col].astype(str).str.strip().isin(allowed_set)
+          mask = mask | df_raw_slips[name_col].astype(str).str.strip().isin(
+              allowed_set
+          )
         if user_col:
-          mask = mask | df_raw_slips[user_col].astype(str).str.strip().isin(allowed_set)
+          mask = mask | df_raw_slips[user_col].astype(str).str.strip().isin(
+              allowed_set
+          )
         mask = mask | (df_raw_slips["_display_label"] == selected_player)
         df_filtered = df_raw_slips[mask].copy()
 
@@ -2799,7 +2852,9 @@ try:
         else:
           df_filtered = df_filtered.iloc[::-1]
 
-        df_filtered = df_filtered.drop(columns=["_display_label"], errors="ignore").reset_index(drop=True)
+        df_filtered = df_filtered.drop(
+            columns=["_display_label"], errors="ignore"
+        ).reset_index(drop=True)
         page_size = 10
         total_rows = len(df_filtered)
         total_pages = max(1, (total_rows + page_size - 1) // page_size)
@@ -2817,19 +2872,18 @@ try:
         with col_p2:
           st.caption(f"หน้า {current_page} / {total_pages}")
         with col_p3:
-          st.caption(f"ทั้งหมด {total_rows} รายการ (แสดงทีละ {page_size} รายการ)")
+          st.caption(
+              f"ทั้งหมด {total_rows} รายการ (แสดงทีละ {page_size} รายการ)"
+          )
 
         start_idx = (current_page - 1) * page_size
         end_idx = start_idx + page_size
         render_slips_dataframe(df_filtered.iloc[start_idx:end_idx])
 
-
   board_col, slip_col = st.columns([7, 3])
   now_dt = _now_th()
 
   with board_col:
-    import os
-
     logo_b64 = ""
     for _p in ["logo.png", "assets/logo.png"]:
       if os.path.exists(_p):
@@ -2862,6 +2916,14 @@ try:
       )
     else:
       df_board = df_matches.copy()
+      visible_mask = []
+      for _, r_chk in df_board.iterrows():
+        locked_chk, _ = get_match_lock_status(
+            r_chk.get("time", ""), r_chk.get("result", ""), now_dt=now_dt
+        )
+        visible_mask.append(not locked_chk)
+      df_board = df_board[visible_mask].copy()
+
       df_board["league_clean"] = (
           df_board["league"]
           .astype(str)
@@ -3116,44 +3178,88 @@ try:
           disabled=not can_submit,
           use_container_width=True,
       ):
-        now_str = _now_th().strftime("%Y-%m-%d %H:%M:%S")
-        slip_id = uuid.uuid4().hex[:8].upper()
-        rows_to_append = []
-        receipt_items = []
-
-        for idx_item, (_, p_info) in enumerate(picks_list):
-          row_stake = int(stake_val) if idx_item == 0 else 0
-          choice_with_tag = f"[SLIP_{slip_id}] {p_info['choice']}"
-          rows_to_append.append([
-              now_str,
-              active_player_name,
-              p_info["match_id"],
-              choice_with_tag,
-              row_stake,
-              p_info.get("match_label", ""),
-              "",
-          ])
-          choice_water = format_choice_with_water(
-              p_info.get("display_choice", "")
+        submit_now_dt = _now_th()
+        expired_labels = []
+        for _, p_info in picks_list:
+          p_mid = _clean_match_id_safe(p_info.get("match_id", ""))
+          p_lbl = str(p_info.get("match_label", "")).strip()
+          matched_rows = (
+              df_matches[
+                  df_matches["match_id"].apply(_clean_match_id_safe) == p_mid
+              ]
+              if (
+                  df_matches is not None
+                  and not df_matches.empty
+                  and p_mid
+              )
+              else pd.DataFrame()
           )
-          receipt_items.append(f"{p_info.get('match_label', '')} — {choice_water}")
+          if matched_rows.empty and p_lbl and not df_matches.empty:
+            board_labels = (
+                df_matches["home_team"].astype(str).str.strip()
+                + " vs "
+                + df_matches["away_team"].astype(str).str.strip()
+            )
+            matched_rows = df_matches[board_labels == p_lbl]
 
-        append_bets_rows_safe(rows_to_append)
-        after_stake_credits = max(
-            0.0, round(remaining_credits - float(stake_val), 2)
-        )
-        st.session_state.selected_picks_by_match = {}
-        st.session_state.bet_receipt_popup = {
-            "player_name": active_player_name,
-            "bet_type": bet_type_label,
-            "remaining_credits": after_stake_credits,
-            "stake": int(stake_val),
-            "estimated_return": est_return,
-            "items": receipt_items,
-        }
-        st.cache_data.clear()
-        st.session_state.data_cache_buster += 1
-        st.rerun()
+          if not matched_rows.empty:
+            m_chk = matched_rows.iloc[0]
+            chk_locked, chk_reason = get_match_lock_status(
+                m_chk.get("time", ""),
+                m_chk.get("result", ""),
+                now_dt=submit_now_dt,
+            )
+            if chk_locked:
+              expired_labels.append(
+                  f"{p_info.get('match_label', p_mid)} ({chk_reason})"
+              )
+
+        if expired_labels:
+          st.error(
+              "ไม่สามารถรับบิลได้ เนื่องจากมีคู่ที่เริ่มแข่งหรือหมดเวลาแทงไปแล้ว: "
+              + ", ".join(expired_labels)
+          )
+        else:
+          now_str = submit_now_dt.strftime("%Y-%m-%d %H:%M:%S")
+          slip_id = uuid.uuid4().hex[:8].upper()
+          rows_to_append = []
+          receipt_items = []
+
+          for idx_item, (_, p_info) in enumerate(picks_list):
+            row_stake = int(stake_val) if idx_item == 0 else 0
+            choice_with_tag = f"[SLIP_{slip_id}] {p_info['choice']}"
+            rows_to_append.append([
+                now_str,
+                active_player_name,
+                p_info["match_id"],
+                choice_with_tag,
+                row_stake,
+                p_info.get("match_label", ""),
+                "",
+            ])
+            choice_water = format_choice_with_water(
+                p_info.get("display_choice", "")
+            )
+            receipt_items.append(
+                f"{p_info.get('match_label', '')} — {choice_water}"
+            )
+
+          append_bets_rows_safe(rows_to_append)
+          after_stake_credits = max(
+              0.0, round(remaining_credits - float(stake_val), 2)
+          )
+          st.session_state.selected_picks_by_match = {}
+          st.session_state.bet_receipt_popup = {
+              "player_name": active_player_name,
+              "bet_type": bet_type_label,
+              "remaining_credits": after_stake_credits,
+              "stake": int(stake_val),
+              "estimated_return": est_return,
+              "items": receipt_items,
+          }
+          st.cache_data.clear()
+          st.session_state.data_cache_buster += 1
+          st.rerun()
 
     st.markdown("</div>", unsafe_allow_html=True)
 
@@ -3236,9 +3342,9 @@ try:
         unsafe_allow_html=True,
     )
   render_slips_dataframe(
-    df_my_slips.iloc[::-1],
-    page_size=5,
-    key_prefix=f"user_slips_{history_view_mode}",
+      df_my_slips.iloc[::-1],
+      page_size=5,
+      key_prefix=f"user_slips_{history_view_mode}",
   )
 
   df_my_credit_logs, my_cycle_added_credits = build_credit_log_display_df(
