@@ -814,8 +814,9 @@ def format_line_signed(line_val, force_opposite_sign=False):
   val_abs = abs(num)
   frac = val_abs % 1
   if abs(frac - 0.25) < 1e-6 or abs(frac - 0.75) < 1e-6:
-      return f"{sign_str}{val_abs:.2f}"
+    return f"{sign_str}{val_abs:.2f}"
   return f"{sign_str}{val_abs:.1f}"
+
 
 def format_line_unsigned(line_val):
   raw = strip_stars_and_spaces(line_val)
@@ -829,7 +830,6 @@ def format_line_unsigned(line_val):
   if abs(frac - 0.25) < 1e-6 or abs(frac - 0.75) < 1e-6:
     return f"{num:.2f}"
   return f"{num:.1f}".rstrip("0").rstrip(".")
- 
 
 
 def format_odds_clean(odds_val):
@@ -896,6 +896,8 @@ def parse_deadline(time_val, now_dt=None):
     try:
       parsed_hm = datetime.strptime(text, hm_fmt).time()
       target_date = ref_now.date()
+      # ถ้าเป็นเวลาช่วงดึก/เช้าตรู่ (00:00 - 06:59) และตอนนี้เป็นช่วงบ่าย-ค่ำ (12:00 - 23:59)
+      # แสดงว่าคู่นี้เตะคืนนี้ซึ่งข้ามไปเป็นวันถัดไป
       if parsed_hm.hour < 7 and ref_now.hour >= 12:
         target_date = target_date + timedelta(days=1)
       return datetime.combine(target_date, parsed_hm, tzinfo=TZ_TH)
@@ -915,12 +917,6 @@ def get_match_lock_status(match_time_str, result_str, now_dt=None, cutoff_minute
 
   if deadline_dt is not None:
     deadline_th = _now_th(deadline_dt)
-    if (
-            deadline_th.hour < 7
-            and deadline_th.date() == now_th.date()
-        ):
-          deadline_th = deadline_th + timedelta(days=1)
-
     effective_deadline = deadline_th - timedelta(minutes=cutoff_minutes)
     if now_th >= effective_deadline:
       return True, "หมดเวลาแทง"
@@ -2083,7 +2079,6 @@ def recalculate_users_from_matches(df_matches, df_bets, df_users):
       )
 
   return users_out_df, updated_bets
-  return users_out_df, updated_bets
 
 
 def _get_apifootball_key() -> str:
@@ -2107,6 +2102,8 @@ def _get_apifootball_key() -> str:
   if env_val:
     return env_val
   return str(globals().get("API_KEY", "") or "").strip()
+
+
 def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
   today = _now_th().date()
   from_str = (today - timedelta(days=extra_days_pad)).strftime("%Y-%m-%d")
@@ -2206,6 +2203,7 @@ def sync_scores_from_api(df_matches, df_bets, df_users, extra_days_pad=2):
       api_sample_labels,
   )
 
+
 try:
   if "data_cache_buster" not in st.session_state:
     st.session_state.data_cache_buster = 0
@@ -2233,9 +2231,9 @@ try:
 
   token_param = st.query_params.get("auth")
   if token_param:
-      clear_login_query_param()
+    clear_login_query_param()
   else:
-      clear_login_query_param()
+    clear_login_query_param()
 
   df_users, df_bets, df_matches, df_credit_logs = fetch_all_sheet_data(
       st.session_state.data_cache_buster, get_csv_mtime()
@@ -2369,19 +2367,19 @@ try:
     st.rerun()
 
   st.markdown(
-        f'<div style="font-size: 1.15rem; font-weight: 700; color: #111827;'
-        f' margin-bottom: 0.15rem;">เครดิตคงเหลือ:'
-        f' {remaining_credits_display} เครดิต</div>',
+      f'<div style="font-size: 1.15rem; font-weight: 700; color: #111827;'
+      f' margin-bottom: 0.15rem;">เครดิตคงเหลือ:'
+      f' {remaining_credits_display} เครดิต</div>',
+      unsafe_allow_html=True,
+  )
+  if str(active_player_name or "").strip():
+    st.markdown(
+        f'<div style="font-size: 0.875rem; font-weight: 600; color: #374151;'
+        f' margin-top: 0rem; margin-bottom: 0.5rem;">ชื่อสมาชิก:'
+        f' {html.escape(str(active_player_name).strip())}</div>',
         unsafe_allow_html=True,
     )
-  if str(active_player_name or "").strip():
-      st.markdown(
-          f'<div style="font-size: 0.875rem; font-weight: 600; color: #374151;'
-          f' margin-top: 0rem; margin-bottom: 0.5rem;">ชื่อสมาชิก:'
-          f' {html.escape(str(active_player_name).strip())}</div>',
-          unsafe_allow_html=True,
-      )
-        
+
   if is_admin:
     with st.expander(
         "หลังบ้านผู้ดูแลระบบ: ดึงสกอร์จาก API + สถิติรอบ/30วัน + เคลียร์ยอด + Log เครดิต",
@@ -2692,7 +2690,6 @@ try:
     if df_raw_slips.empty:
       st.info("ยังไม่มีประวัติการแทงในระบบครับ")
     else:
-      # กำหนดคู่ชื่อ/user ที่เป็นคนเดียวกัน (ชื่อแรกในลิสต์จะเป็นชื่อหลักที่แสดง)
       alias_groups = [
           ["ทดสอบ1", "สมาชิก 01"],
       ]
@@ -2823,13 +2820,10 @@ try:
         end_idx = start_idx + page_size
         render_slips_dataframe(df_filtered.iloc[start_idx:end_idx])
 
-
   board_col, slip_col = st.columns([7, 3])
   now_dt = _now_th()
 
   with board_col:
-    import os
-
     logo_b64 = ""
     for _p in ["logo.png", "assets/logo.png"]:
       if os.path.exists(_p):
@@ -2862,199 +2856,210 @@ try:
       )
     else:
       df_board = df_matches.copy()
-      df_board["league_clean"] = (
-          df_board["league"]
-          .astype(str)
-          .str.strip()
-          .replace("", "รายการทั่วไป")
-      )
+      visible_mask = []
+      for _, r_chk in df_board.iterrows():
+        locked_chk, _ = get_match_lock_status(
+            r_chk.get("time", ""), r_chk.get("result", ""), now_dt=now_dt
+        )
+        visible_mask.append(not locked_chk)
+      df_board = df_board[visible_mask].copy()
 
-      for league_name, league_df in df_board.groupby(
-          "league_clean", sort=False
-      ):
-        match_count = len(league_df)
-        default_open = False
+      if df_board.empty:
+        st.info("ไม่มีคู่แข่งขันที่เปิดรับเดิมพันในขณะนี้ครับ")
+      else:
+        df_board["league_clean"] = (
+            df_board["league"]
+            .astype(str)
+            .str.strip()
+            .replace("", "รายการทั่วไป")
+        )
 
-        with st.expander(
-            f"⚽ {league_name} ({match_count})", expanded=default_open
+        for league_name, league_df in df_board.groupby(
+            "league_clean", sort=False
         ):
-          for idx, m_row in league_df.iterrows():
-            m_id = str(m_row.get("match_id", "")).strip() or f"row_{idx}"
-            m_time = str(m_row.get("time", "")).strip()
-            h_team = strip_stars_and_spaces(m_row.get("home_team", ""))
-            a_team = strip_stars_and_spaces(m_row.get("away_team", ""))
-            m_res = str(m_row.get("result", "")).strip()
+          match_count = len(league_df)
+          default_open = False
 
-            is_locked, lock_reason = get_match_lock_status(
-                m_time, m_res, now_dt=now_dt
-            )
-            pick_key = f"{m_id}__{idx}"
-            if is_locked and pick_key in st.session_state.selected_picks_by_match:
-              del st.session_state.selected_picks_by_match[pick_key]
+          with st.expander(
+              f"⚽ {league_name} ({match_count})", expanded=default_open
+          ):
+            for idx, m_row in league_df.iterrows():
+              m_id = str(m_row.get("match_id", "")).strip() or f"row_{idx}"
+              m_time = str(m_row.get("time", "")).strip()
+              h_team = strip_stars_and_spaces(m_row.get("home_team", ""))
+              a_team = strip_stars_and_spaces(m_row.get("away_team", ""))
+              m_res = str(m_row.get("result", "")).strip()
 
-            if m_res and m_res != "-":
-              top_status_text = m_res
-            elif is_locked:
-              top_status_text = lock_reason
-            else:
-              top_status_text = "รอแข่ง"
+              is_locked, lock_reason = get_match_lock_status(
+                  m_time, m_res, now_dt=now_dt
+              )
+              pick_key = f"{m_id}__{idx}"
+              if is_locked and pick_key in st.session_state.selected_picks_by_match:
+                del st.session_state.selected_picks_by_match[pick_key]
 
-            st.markdown(
-                f"""
-                <div class="match-card {'match-card-locked' if is_locked else ''}">
-                    <div class="match-top-meta">
-                        <span>{html.escape(top_status_text)}</span>
-                    </div>
-                    <div class="match-teams-row">
-                        <div class="team-home">{html.escape(h_team)}</div>
-                        <div class="match-center-time">{html.escape(m_time) if m_time else "-"}</div>
-                        <div class="team-away">{html.escape(a_team)}</div>
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+              if m_res and m_res != "-":
+                top_status_text = m_res
+              elif is_locked:
+                top_status_text = lock_reason
+              else:
+                top_status_text = "รอแข่ง"
 
-            h_odds = format_odds_clean(
-                clean_price_tag(m_row.get("home_odds", ""))
-            )
-            hcap_raw = clean_price_tag(m_row.get("handicap", ""))
-            a_odds = format_odds_clean(
-                clean_price_tag(m_row.get("away_odds", ""))
-            )
+              st.markdown(
+                  f"""
+                  <div class="match-card {'match-card-locked' if is_locked else ''}">
+                      <div class="match-top-meta">
+                          <span>{html.escape(top_status_text)}</span>
+                      </div>
+                      <div class="match-teams-row">
+                          <div class="team-home">{html.escape(h_team)}</div>
+                          <div class="match-center-time">{html.escape(m_time) if m_time else "-"}</div>
+                          <div class="team-away">{html.escape(a_team)}</div>
+                      </div>
+                  </div>
+                  """,
+                  unsafe_allow_html=True,
+              )
 
-            over_odds = format_odds_clean(
-                clean_price_tag(m_row.get("over_odds", ""))
-            )
-            under_odds = format_odds_clean(
-                clean_price_tag(m_row.get("under_odds", ""))
-            )
-            t_line = format_line_unsigned(
-                clean_price_tag(m_row.get("total_line", ""))
-            )
+              h_odds = format_odds_clean(
+                  clean_price_tag(m_row.get("home_odds", ""))
+              )
+              hcap_raw = clean_price_tag(m_row.get("handicap", ""))
+              a_odds = format_odds_clean(
+                  clean_price_tag(m_row.get("away_odds", ""))
+              )
 
-            h_line = format_line_signed(hcap_raw, force_opposite_sign=False)
-            a_line = format_line_signed(hcap_raw, force_opposite_sign=True)
+              over_odds = format_odds_clean(
+                  clean_price_tag(m_row.get("over_odds", ""))
+              )
+              under_odds = format_odds_clean(
+                  clean_price_tag(m_row.get("under_odds", ""))
+              )
+              t_line = format_line_unsigned(
+                  clean_price_tag(m_row.get("total_line", ""))
+              )
 
-            current_pick = st.session_state.selected_picks_by_match.get(
-                pick_key
-            )
+              h_line = format_line_signed(hcap_raw, force_opposite_sign=False)
+              a_line = format_line_signed(hcap_raw, force_opposite_sign=True)
 
-            st.markdown(
-                '<div class="market-group-title">แฮนดิแคป</div>',
-                unsafe_allow_html=True,
-            )
-            hc1, hc2 = st.columns(2)
+              current_pick = st.session_state.selected_picks_by_match.get(
+                  pick_key
+              )
 
-            h_btn_text = build_spaced_button_text("เจ้าบ้าน", h_line, h_odds)
-            h_clean_text = clean_choice_display(h_btn_text)
-            render_pick_cell(
-                hc1,
-                is_picked=(
-                    current_pick is not None
-                    and current_pick.get("slot") == "home"
-                    and not is_locked
-                ),
-                btn_text=h_btn_text,
-                key=f"pick_h_{pick_key}",
-                is_disabled=is_locked,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=h_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
-                    k,
-                    "home",
-                    {
-                        "match_id": mid,
-                        "choice": f"[{mid}] {lbl}",
-                        "display_choice": lbl,
-                        "match_label": f"{ht} vs {at}",
-                    },
-                    is_locked=lk,
-                ),
-            )
+              st.markdown(
+                  '<div class="market-group-title">แฮนดิแคป</div>',
+                  unsafe_allow_html=True,
+              )
+              hc1, hc2 = st.columns(2)
 
-            a_btn_text = build_spaced_button_text("ทีมเยือน", a_line, a_odds)
-            a_clean_text = clean_choice_display(a_btn_text)
-            render_pick_cell(
-                hc2,
-                is_picked=(
-                    current_pick is not None
-                    and current_pick.get("slot") == "away"
-                    and not is_locked
-                ),
-                btn_text=a_btn_text,
-                key=f"pick_a_{pick_key}",
-                is_disabled=is_locked,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=a_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
-                    k,
-                    "away",
-                    {
-                        "match_id": mid,
-                        "choice": f"[{mid}] {lbl}",
-                        "display_choice": lbl,
-                        "match_label": f"{ht} vs {at}",
-                    },
-                    is_locked=lk,
-                ),
-            )
+              h_btn_text = build_spaced_button_text("เจ้าบ้าน", h_line, h_odds)
+              h_clean_text = clean_choice_display(h_btn_text)
+              render_pick_cell(
+                  hc1,
+                  is_picked=(
+                      current_pick is not None
+                      and current_pick.get("slot") == "home"
+                      and not is_locked
+                  ),
+                  btn_text=h_btn_text,
+                  key=f"pick_h_{pick_key}",
+                  is_disabled=is_locked,
+                  on_click_fn=lambda k=pick_key, mid=m_id, lbl=h_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
+                      k,
+                      "home",
+                      {
+                          "match_id": mid,
+                          "choice": f"[{mid}] {lbl}",
+                          "display_choice": lbl,
+                          "match_label": f"{ht} vs {at}",
+                      },
+                      is_locked=lk,
+                  ),
+              )
 
-            st.markdown(
-                '<div class="market-group-title">สูง / ต่ำ</div>',
-                unsafe_allow_html=True,
-            )
-            ou1, ou2 = st.columns(2)
+              a_btn_text = build_spaced_button_text("ทีมเยือน", a_line, a_odds)
+              a_clean_text = clean_choice_display(a_btn_text)
+              render_pick_cell(
+                  hc2,
+                  is_picked=(
+                      current_pick is not None
+                      and current_pick.get("slot") == "away"
+                      and not is_locked
+                  ),
+                  btn_text=a_btn_text,
+                  key=f"pick_a_{pick_key}",
+                  is_disabled=is_locked,
+                  on_click_fn=lambda k=pick_key, mid=m_id, lbl=a_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
+                      k,
+                      "away",
+                      {
+                          "match_id": mid,
+                          "choice": f"[{mid}] {lbl}",
+                          "display_choice": lbl,
+                          "match_label": f"{ht} vs {at}",
+                      },
+                      is_locked=lk,
+                  ),
+              )
 
-            over_btn_text = build_spaced_button_text("สูง", t_line, over_odds)
-            over_clean_text = clean_choice_display(over_btn_text)
-            render_pick_cell(
-                ou1,
-                is_picked=(
-                    current_pick is not None
-                    and current_pick.get("slot") == "over"
-                    and not is_locked
-                ),
-                btn_text=over_btn_text,
-                key=f"pick_over_{pick_key}",
-                is_disabled=is_locked,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=over_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
-                    k,
-                    "over",
-                    {
-                        "match_id": mid,
-                        "choice": f"[{mid}] {lbl}",
-                        "display_choice": lbl,
-                        "match_label": f"{ht} vs {at}",
-                    },
-                    is_locked=lk,
-                ),
-            )
+              st.markdown(
+                  '<div class="market-group-title">สูง / ต่ำ</div>',
+                  unsafe_allow_html=True,
+              )
+              ou1, ou2 = st.columns(2)
 
-            under_btn_text = build_spaced_button_text("ต่ำ", t_line, under_odds)
-            under_clean_text = clean_choice_display(under_btn_text)
-            render_pick_cell(
-                ou2,
-                is_picked=(
-                    current_pick is not None
-                    and current_pick.get("slot") == "under"
-                    and not is_locked
-                ),
-                btn_text=under_btn_text,
-                key=f"pick_under_{pick_key}",
-                is_disabled=is_locked,
-                on_click_fn=lambda k=pick_key, mid=m_id, lbl=under_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
-                    k,
-                    "under",
-                    {
-                        "match_id": mid,
-                        "choice": f"[{mid}] {lbl}",
-                        "display_choice": lbl,
-                        "match_label": f"{ht} vs {at}",
-                    },
-                    is_locked=lk,
-                ),
-            )
+              over_btn_text = build_spaced_button_text("สูง", t_line, over_odds)
+              over_clean_text = clean_choice_display(over_btn_text)
+              render_pick_cell(
+                  ou1,
+                  is_picked=(
+                      current_pick is not None
+                      and current_pick.get("slot") == "over"
+                      and not is_locked
+                  ),
+                  btn_text=over_btn_text,
+                  key=f"pick_over_{pick_key}",
+                  is_disabled=is_locked,
+                  on_click_fn=lambda k=pick_key, mid=m_id, lbl=over_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
+                      k,
+                      "over",
+                      {
+                          "match_id": mid,
+                          "choice": f"[{mid}] {lbl}",
+                          "display_choice": lbl,
+                          "match_label": f"{ht} vs {at}",
+                      },
+                      is_locked=lk,
+                  ),
+              )
 
-            st.markdown(
-                '<div class="match-end-divider"></div>', unsafe_allow_html=True
-            )
+              under_btn_text = build_spaced_button_text("ต่ำ", t_line, under_odds)
+              under_clean_text = clean_choice_display(under_btn_text)
+              render_pick_cell(
+                  ou2,
+                  is_picked=(
+                      current_pick is not None
+                      and current_pick.get("slot") == "under"
+                      and not is_locked
+                  ),
+                  btn_text=under_btn_text,
+                  key=f"pick_under_{pick_key}",
+                  is_disabled=is_locked,
+                  on_click_fn=lambda k=pick_key, mid=m_id, lbl=under_clean_text, ht=h_team, at=a_team, lk=is_locked: toggle_match_pick(
+                      k,
+                      "under",
+                      {
+                          "match_id": mid,
+                          "choice": f"[{mid}] {lbl}",
+                          "display_choice": lbl,
+                          "match_label": f"{ht} vs {at}",
+                      },
+                      is_locked=lk,
+                  ),
+              )
+
+              st.markdown(
+                  '<div class="match-end-divider"></div>', unsafe_allow_html=True
+              )
 
   with slip_col:
     picks_list = list(st.session_state.selected_picks_by_match.items())
@@ -3116,44 +3121,75 @@ try:
           disabled=not can_submit,
           use_container_width=True,
       ):
-        now_str = _now_th().strftime("%Y-%m-%d %H:%M:%S")
-        slip_id = uuid.uuid4().hex[:8].upper()
-        rows_to_append = []
-        receipt_items = []
-
-        for idx_item, (_, p_info) in enumerate(picks_list):
-          row_stake = int(stake_val) if idx_item == 0 else 0
-          choice_with_tag = f"[SLIP_{slip_id}] {p_info['choice']}"
-          rows_to_append.append([
-              now_str,
-              active_player_name,
-              p_info["match_id"],
-              choice_with_tag,
-              row_stake,
-              p_info.get("match_label", ""),
-              "",
-          ])
-          choice_water = format_choice_with_water(
-              p_info.get("display_choice", "")
-          )
-          receipt_items.append(f"{p_info.get('match_label', '')} — {choice_water}")
-
-        append_bets_rows_safe(rows_to_append)
-        after_stake_credits = max(
-            0.0, round(remaining_credits - float(stake_val), 2)
+        submit_now_dt = _now_th()
+        _, _, fresh_matches_df, _ = fetch_all_sheet_data(
+            st.session_state.data_cache_buster + 1, get_csv_mtime()
         )
-        st.session_state.selected_picks_by_match = {}
-        st.session_state.bet_receipt_popup = {
-            "player_name": active_player_name,
-            "bet_type": bet_type_label,
-            "remaining_credits": after_stake_credits,
-            "stake": int(stake_val),
-            "estimated_return": est_return,
-            "items": receipt_items,
-        }
-        st.cache_data.clear()
-        st.session_state.data_cache_buster += 1
-        st.rerun()
+        fresh_lookup = {}
+        if fresh_matches_df is not None and not fresh_matches_df.empty:
+          for f_idx, f_row in fresh_matches_df.iterrows():
+            f_mid = _clean_match_id_safe(f_row.get("match_id", "")) or f"row_{f_idx}"
+            fresh_lookup[f_mid] = f_row
+
+        expired_labels = []
+        for _, p_info in picks_list:
+          p_mid = _clean_match_id_safe(p_info.get("match_id", ""))
+          f_match = fresh_lookup.get(p_mid)
+          if f_match is not None:
+            chk_locked, chk_reason = get_match_lock_status(
+                f_match.get("time", ""),
+                f_match.get("result", ""),
+                now_dt=submit_now_dt,
+            )
+            if chk_locked:
+              expired_labels.append(
+                  f"{p_info.get('match_label', p_mid)} ({chk_reason})"
+              )
+
+        if expired_labels:
+          st.error(
+              "ไม่สามารถรับบิลได้ เนื่องจากมีคู่ที่เริ่มแข่งหรือหมดเวลาแทงไปแล้ว: "
+              + ", ".join(expired_labels)
+          )
+        else:
+          now_str = submit_now_dt.strftime("%Y-%m-%d %H:%M:%S")
+          slip_id = uuid.uuid4().hex[:8].upper()
+          rows_to_append = []
+          receipt_items = []
+
+          for idx_item, (_, p_info) in enumerate(picks_list):
+            row_stake = int(stake_val) if idx_item == 0 else 0
+            choice_with_tag = f"[SLIP_{slip_id}] {p_info['choice']}"
+            rows_to_append.append([
+                now_str,
+                active_player_name,
+                p_info["match_id"],
+                choice_with_tag,
+                row_stake,
+                p_info.get("match_label", ""),
+                "",
+            ])
+            choice_water = format_choice_with_water(
+                p_info.get("display_choice", "")
+            )
+            receipt_items.append(f"{p_info.get('match_label', '')} — {choice_water}")
+
+          append_bets_rows_safe(rows_to_append)
+          after_stake_credits = max(
+              0.0, round(remaining_credits - float(stake_val), 2)
+          )
+          st.session_state.selected_picks_by_match = {}
+          st.session_state.bet_receipt_popup = {
+              "player_name": active_player_name,
+              "bet_type": bet_type_label,
+              "remaining_credits": after_stake_credits,
+              "stake": int(stake_val),
+              "estimated_return": est_return,
+              "items": receipt_items,
+          }
+          st.cache_data.clear()
+          st.session_state.data_cache_buster += 1
+          st.rerun()
 
     st.markdown("</div>", unsafe_allow_html=True)
 
@@ -3236,9 +3272,9 @@ try:
         unsafe_allow_html=True,
     )
   render_slips_dataframe(
-    df_my_slips.iloc[::-1],
-    page_size=5,
-    key_prefix=f"user_slips_{history_view_mode}",
+      df_my_slips.iloc[::-1],
+      page_size=5,
+      key_prefix=f"user_slips_{history_view_mode}",
   )
 
   df_my_credit_logs, my_cycle_added_credits = build_credit_log_display_df(
