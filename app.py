@@ -860,7 +860,7 @@ def parse_deadline(time_val, now_dt=None):
 
   ref_now = _now_th(now_dt)
 
-  # 1. กรณีมีวันที่ระบุมาด้วย (เช่น 2026-12-09 20:00 หรือ 09/12/2026 20:00)
+  # 1. กรณีมีวันที่ระบุมาด้วย (เช่น 2026-12-10 00:45 หรือ 10/12/2026 03:00)
   date_formats = [
       "%Y-%m-%d %H:%M:%S",
       "%Y-%m-%d %H:%M",
@@ -887,12 +887,14 @@ def parse_deadline(time_val, now_dt=None):
   for hm_fmt in ["%H:%M:%S", "%H:%M"]:
     try:
       parsed_hm = datetime.strptime(text, hm_fmt).time()
-      candidate_dt = datetime.combine(ref_now.date(), parsed_hm, tzinfo=TZ_TH)
+      target_date = ref_now.date()
 
-      if parsed_hm.hour >= 12 and ref_now.hour < 7:
-        candidate_dt = candidate_dt - timedelta(days=1)
+      # ถ้าเป็นเวลาช่วงดึก/เช้ามืด (00:00 - 06:59) แต่ตอนนี้เป็นช่วงกลางวัน-ค่ำ (07:00 - 23:59)
+      # ให้เป็นเวลาของเช้ามืดวันถัดไป (ยังไม่ถึงเวลาแข่ง)
+      if parsed_hm.hour < 7 and ref_now.hour >= 7:
+        target_date = target_date + timedelta(days=1)
 
-      return candidate_dt
+      return datetime.combine(target_date, parsed_hm, tzinfo=TZ_TH)
     except ValueError:
       continue
 
